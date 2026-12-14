@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useAuth, API, formatApiErrorDetail } from "../App";
+import { useAuth, API, formatApiErrorDetail, uploadImage } from "../App";
 import Navbar from "../components/layout/Navbar";
 import Footer from "../components/layout/Footer";
 import axios from "axios";
@@ -65,11 +65,14 @@ export default function Verification() {
     setLoading(true);
 
     try {
-      // For mock, we use the preview URLs
-      // In production, these would be uploaded to Cloudinary first
+      // Upload both documents privately, then submit their URLs
+      const [governmentIdUrl, selfieUrl] = await Promise.all([
+        uploadImage(governmentId, "verification"),
+        uploadImage(selfie, "verification"),
+      ]);
       await axios.post(`${API}/verification/submit`, {
-        government_id_url: governmentIdPreview,
-        selfie_url: selfiePreview
+        government_id_url: governmentIdUrl,
+        selfie_url: selfieUrl
       });
 
       toast.success("Verification submitted! Admin will review your documents.");

@@ -18,8 +18,16 @@ import SellerDashboard from "./pages/SellerDashboard";
 import Watchlist from "./pages/Watchlist";
 import UserProfile from "./pages/UserProfile";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || window.location.origin;
 export const API = `${BACKEND_URL}/api`;
+
+// Uploads an image file and returns its permanent URL.
+export const uploadImage = async (file, kind = "listing") => {
+  const form = new FormData();
+  form.append("file", file);
+  const { data } = await axios.post(`${API}/uploads`, form, { params: { kind } });
+  return data.url;
+};
 
 // Configure axios
 axios.defaults.withCredentials = true;

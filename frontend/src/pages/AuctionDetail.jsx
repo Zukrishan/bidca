@@ -29,7 +29,7 @@ import {
   CaretRight
 } from "@phosphor-icons/react";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || window.location.origin;
 
 // Countdown Timer
 function CountdownTimer({ endTime, onEnd, large = false }) {
