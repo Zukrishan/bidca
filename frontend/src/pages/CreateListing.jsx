@@ -1,575 +1,430 @@
-import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useState, useEffect, useMemo } from "react";
+import { useNavigate, useParams, Link } from "react-router-dom";
+import axios from "axios";
+import { toast } from "sonner";
+import { Lock, ShieldAlert, Plus, X, ImageOff } from "lucide-react";
 import { useAuth, API, formatApiErrorDetail, formatCAD, uploadImage } from "../App";
 import Navbar from "../components/layout/Navbar";
 import Footer from "../components/layout/Footer";
-import axios from "axios";
-import { toast } from "sonner";
-import {
-  Camera,
-  X,
-  Gavel,
-  Tag,
-  Lightning,
-  Clock,
-  Package,
-  Info,
-  ArrowRight,
-  CheckCircle
-} from "@phosphor-icons/react";
+import Field from "../components/bidca/Field";
+import Spinner from "../components/bidca/Spinner";
+import EmptyState from "../components/bidca/EmptyState";
+import Countdown from "../components/bidca/Countdown";
 
-export default function CreateListing() {
-  const { user } = useAuth();
+const CONDITIONS = [
+  ["new", "New"], ["like_new", "Like new"], ["good", "Good"], ["fair", "Fair"], ["poor", "Poor"],
+];
+const DURATIONS = [1, 3, 5, 7, 10];
+const FORMATS = [
+  ["auction", "Auction", "Highest bid wins"],
+  ["auction_bin", "Auction + Buy It Now", "Or sell instantly"],
+  ["fixed_price", "Buy It Now", "Fixed price"],
+];
+
+const legend = "mb-1.5 p-0 font-display text-[22px] font-bold tracking-[-0.02em]";
+
+function Money({ label, hint, error, value, onChange, disabled, required, id }) {
+  return (
+    <Field label={label} id={id} hint={hint} error={error} required={required}>
+      {(p) => (
+        <span className={`flex h-[50px] items-center gap-1.5 rounded-xl border px-3.5 ${error ? "border-bad-fg" : "border-line-strong"} ${disabled ? "bg-surface" : "bg-white focus-within:border-ink focus-within:ring-1 focus-within:ring-ink"}`}>
+          <span className="font-mono text-ink-3">$</span>
+          <input {...p} type="number" min="0" step="0.01" inputMode="decimal" value={value} onChange={onChange} disabled={disabled}
+            className="min-w-0 flex-1 border-0 bg-transparent font-mono text-base outline-none disabled:text-ink-3" />
+        </span>
+      )}
+    </Field>
+  );
+}
+
+export default function CreateListing({ mode = "create" }) {
+  const isEdit = mode === "edit";
+  const { id } = useParams();
+  const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
 
   const [categories, setCategories] = useState({});
   const [cities, setCities] = useState([]);
-  const [loading, setLoading] = useState(false);
   const [images, setImages] = useState([]);
   const [uploading, setUploading] = useState(false);
-  const [step, setStep] = useState(1);
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(isEdit);
+  const [loadError, setLoadError] = useState("");
+  const [errors, setErrors] = useState({});
+  const [listing, setListing] = useState(null);
+  const [confirmEnd, setConfirmEnd] = useState(false);
 
-  const [formData, setFormData] = useState({
-    title: "",
-    category: "",
-    subcategory: "",
-    description: "",
-    condition: "good",
-    city: user?.city || "",
-    province: "British Columbia",
-    listing_type: "auction",
-    starting_bid: "",
-    reserve_price: "",
-    buy_it_now_price: "",
-    duration_days: 7,
-    shipping_cost: "0",
-    shipping_from: "British Columbia",
-    accepts_best_offer: false
+  const [f, setF] = useState({
+    title: "", category: "", subcategory: "", description: "", condition: "good",
+    city: "", listing_type: "auction", starting_bid: "", reserve_price: "", buy_it_now_price: "",
+    duration_days: 7, shipping_cost: "0", shipping_from: "British Columbia", accepts_best_offer: false,
   });
+  const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
+  const setVal = (k, v) => setF((p) => ({ ...p, [k]: v }));
+
+  const verified = user?.verification_badge || user?.verification_status === "verified";
+  const bids = listing?.bid_count || 0;
+  const locked = isEdit && bids > 0;
 
   useEffect(() => {
-    fetchCategories();
-    fetchCities();
+    axios.get(`${API}/categories`).then((r) => setCategories(r.data.categories || {})).catch(() => {});
+    axios.get(`${API}/cities`).then((r) => setCities(r.data.cities || [])).catch(() => {});
   }, []);
 
-  const fetchCategories = async () => {
-    try {
-      const { data } = await axios.get(`${API}/categories`);
-      setCategories(data.categories || {});
-    } catch (error) {
-      console.error("Error:", error);
-    }
-  };
-
-  const fetchCities = async () => {
-    try {
-      const { data } = await axios.get(`${API}/cities`);
-      setCities(data.cities || []);
-    } catch (error) {
-      console.error("Error:", error);
-    }
-  };
-
-  const handleImageUpload = async (e) => {
-    const files = Array.from(e.target.files);
-    e.target.value = "";
-    if (images.length + files.length > 10) {
-      toast.error("Maximum 10 images allowed");
+  useEffect(() => {
+    if (!isEdit) {
+      if (user?.city) setF((p) => (p.city ? p : { ...p, city: user.city }));
       return;
     }
+    if (authLoading) return;
+    let alive = true;
+    (async () => {
+      try {
+        const { data } = await axios.get(`${API}/listings/${id}`);
+        if (!alive) return;
+        if (!user || (data.seller_id !== user._id && user.role !== "admin")) {
+          setLoadError("Only the seller can edit this listing.");
+        } else if (!["pending", "active", "rejected"].includes(data.status)) {
+          setLoadError("This listing can no longer be edited.");
+        } else {
+          setListing(data);
+          setImages(data.images || []);
+          setF({
+            title: data.title || "", category: data.category || "", subcategory: data.subcategory || "",
+            description: data.description || "", condition: data.condition || "good", city: data.city || "",
+            listing_type: data.listing_type || "auction",
+            starting_bid: data.starting_bid ?? "", reserve_price: data.reserve_price ?? "",
+            buy_it_now_price: data.buy_it_now_price ?? "", duration_days: data.duration_days || 7,
+            shipping_cost: String(data.shipping_cost ?? 0), shipping_from: data.shipping_from || "British Columbia",
+            accepts_best_offer: !!data.accepts_best_offer,
+          });
+        }
+      } catch (e) {
+        if (alive) setLoadError(e.response?.status === 404 ? "Listing not found." : "Could not load this listing.");
+      } finally {
+        if (alive) setLoading(false);
+      }
+    })();
+    return () => { alive = false; };
+  }, [isEdit, id, user, authLoading]);
+
+  const handleUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+    if (images.length + files.length > 10) { toast.error("Maximum 10 images allowed"); return; }
     setUploading(true);
     try {
-      const uploaded = [];
+      const done = [];
       for (const file of files) {
-        try {
-          uploaded.push(await uploadImage(file, "listing"));
-        } catch (error) {
-          toast.error(`${file.name}: ${formatApiErrorDetail(error.response?.data?.detail) || "upload failed"}`);
-        }
+        try { done.push(await uploadImage(file, "listing")); }
+        catch (err) { toast.error(`${file.name}: ${formatApiErrorDetail(err.response?.data?.detail) || "upload failed"}`); }
       }
-      if (uploaded.length) {
-        setImages((prev) => [...prev, ...uploaded]);
-        toast.success(`${uploaded.length} image${uploaded.length > 1 ? "s" : ""} uploaded`);
-      }
-    } finally {
-      setUploading(false);
+      if (done.length) setImages((p) => [...p, ...done]);
+    } finally { setUploading(false); }
+  };
+
+  const validate = () => {
+    const er = {};
+    if (!f.title.trim()) er.title = "Add a title";
+    if (!f.category) er.category = "Choose a category";
+    if (!f.description.trim()) er.description = "Describe the item";
+    if (!f.city) er.city = "Choose a pickup city";
+    if (images.length === 0) er.images = "Add at least one photo";
+    const start = parseFloat(f.starting_bid);
+    const reserve = parseFloat(f.reserve_price);
+    const bin = parseFloat(f.buy_it_now_price);
+    if (f.listing_type !== "fixed_price") {
+      if (!start || start <= 0) er.starting_bid = "Enter a starting bid";
+      if (f.reserve_price !== "" && reserve < (start || 0)) er.reserve_price = "Reserve must be at least the starting bid";
     }
+    if (f.listing_type === "fixed_price" && (!bin || bin <= 0)) er.buy_it_now_price = "Enter a price";
+    if (f.listing_type === "auction_bin") {
+      if (!bin) er.buy_it_now_price = "Enter a Buy It Now price";
+      else if (bin <= (start || 0)) er.buy_it_now_price = "Must be higher than the starting bid";
+    }
+    if (f.shipping_cost !== "" && parseFloat(f.shipping_cost) < 0) er.shipping_cost = "Can't be negative";
+    setErrors(er);
+    return Object.keys(er).length === 0;
   };
 
-  const removeImage = (index) => {
-    setImages(images.filter((_, i) => i !== index));
-  };
-
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-
-    if (!formData.title || !formData.category || !formData.description || !formData.city) {
-      toast.error("Please fill in all required fields");
-      return;
+    if (!validate()) { toast.error("Please fix the highlighted fields"); return; }
+    const isFixed = f.listing_type === "fixed_price";
+    const payload = {
+      title: f.title.trim(), category: f.category, subcategory: f.subcategory || null,
+      description: f.description.trim(), condition: f.condition, city: f.city, images,
+      shipping_cost: parseFloat(f.shipping_cost) || 0, shipping_from: f.shipping_from || "British Columbia",
+      accepts_best_offer: isFixed ? f.accepts_best_offer : false,
+    };
+    if (!locked) {
+      Object.assign(payload, {
+        listing_type: f.listing_type,
+        starting_bid: isFixed ? parseFloat(f.buy_it_now_price) : parseFloat(f.starting_bid),
+        reserve_price: !isFixed && f.reserve_price !== "" ? parseFloat(f.reserve_price) : null,
+        buy_it_now_price: f.buy_it_now_price !== "" ? parseFloat(f.buy_it_now_price) : null,
+        duration_days: Number(f.duration_days),
+      });
+      if (isFixed) payload.reserve_price = null;
     }
-
-    if (formData.listing_type !== "fixed_price" && !formData.starting_bid) {
-      toast.error("Please enter a starting bid");
-      return;
-    }
-
-    if (formData.listing_type === "fixed_price" && !formData.buy_it_now_price) {
-      toast.error("Please enter a price");
-      return;
-    }
-
-    setLoading(true);
-
+    setSaving(true);
     try {
-      const payload = {
-        title: formData.title,
-        category: formData.category,
-        subcategory: formData.subcategory || null,
-        description: formData.description,
-        condition: formData.condition,
-        city: formData.city,
-        province: formData.province,
-        listing_type: formData.listing_type,
-        images: images,
-        starting_bid: parseFloat(formData.starting_bid) || 0,
-        reserve_price: formData.reserve_price ? parseFloat(formData.reserve_price) : null,
-        buy_it_now_price: formData.buy_it_now_price ? parseFloat(formData.buy_it_now_price) : null,
-        duration_days: formData.duration_days,
-        shipping_cost: parseFloat(formData.shipping_cost) || 0,
-        shipping_from: formData.shipping_from,
-        accepts_best_offer: formData.accepts_best_offer
-      };
-
-      await axios.post(`${API}/listings`, payload);
-      toast.success("Listing created! Awaiting admin approval.");
+      if (isEdit) {
+        const { data } = await axios.put(`${API}/listings/${id}`, payload);
+        toast.success(data.requires_reapproval ? "Saved. It will be reviewed again before going live." : "Changes saved");
+      } else {
+        payload.province = "British Columbia";
+        await axios.post(`${API}/listings`, payload);
+        toast.success("Submitted for review");
+      }
       navigate("/seller");
-    } catch (error) {
-      toast.error(formatApiErrorDetail(error.response?.data?.detail));
-    } finally {
-      setLoading(false);
-    }
+    } catch (err) {
+      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Could not save the listing");
+    } finally { setSaving(false); }
   };
 
-  const conditions = [
-    { value: "new", label: "New", desc: "Brand new, unused" },
-    { value: "like_new", label: "Like New", desc: "Barely used, no defects" },
-    { value: "good", label: "Good", desc: "Normal wear, fully functional" },
-    { value: "fair", label: "Fair", desc: "Some wear, works well" },
-    { value: "poor", label: "Poor", desc: "Heavy wear, still works" }
-  ];
+  const endEarly = async () => {
+    setSaving(true);
+    try {
+      await axios.post(`${API}/listings/${id}/end`);
+      toast.success("Listing ended");
+      navigate("/seller");
+    } catch (err) {
+      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Could not end the listing");
+      setConfirmEnd(false);
+    } finally { setSaving(false); }
+  };
 
-  const durations = [1, 3, 5, 7, 10];
+  const previewPrice = useMemo(() => {
+    if (f.listing_type === "fixed_price") return parseFloat(f.buy_it_now_price) || 0;
+    return listing?.current_bid ?? (parseFloat(f.starting_bid) || 0);
+  }, [f, listing]);
+  const previewEnd = useMemo(() => {
+    if (isEdit && listing?.end_time) return listing.end_time;
+    return new Date(Date.now() + Number(f.duration_days) * 86400000).toISOString();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEdit, listing, f.duration_days]);
 
-  return (
-    <div className="min-h-screen flex flex-col bg-muted">
+  const page = (children) => (
+    <div className="flex min-h-screen flex-col bg-white">
       <Navbar />
-
-      <div className="flex-1 py-8">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="mb-6">
-            <h1 className="font-heading text-3xl font-bold">Create Listing</h1>
-            <p className="text-muted-foreground mt-1">List your item for auction or fixed price</p>
-          </div>
-
-          {/* Progress */}
-          <div className="flex items-center gap-2 mb-6">
-            {[1, 2, 3].map((s) => (
-              <div
-                key={s}
-                className={`flex-1 h-2 ${step >= s ? 'bg-primary' : 'bg-border'}`}
-              />
-            ))}
-          </div>
-
-          <form onSubmit={handleSubmit}>
-            {/* Step 1: Listing Type & Photos */}
-            {step === 1 && (
-              <div className="space-y-6">
-                {/* Listing Type */}
-                <div className="bg-white border border-border p-6">
-                  <h2 className="font-bold text-lg mb-4">Listing Type</h2>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <button
-                      type="button"
-                      onClick={() => setFormData({ ...formData, listing_type: "auction" })}
-                      className={`p-4 border-2 text-center transition-colors ${
-                        formData.listing_type === "auction" ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"
-                      }`}
-                    >
-                      <Gavel className="h-8 w-8 text-primary mx-auto mb-2" />
-                      <p className="font-bold">Auction</p>
-                      <p className="text-xs text-muted-foreground">Timed bidding</p>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFormData({ ...formData, listing_type: "auction_bin" })}
-                      className={`p-4 border-2 text-center transition-colors ${
-                        formData.listing_type === "auction_bin" ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"
-                      }`}
-                    >
-                      <Lightning className="h-8 w-8 text-primary mx-auto mb-2" />
-                      <p className="font-bold">Auction + BIN</p>
-                      <p className="text-xs text-muted-foreground">Bid or Buy Now</p>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFormData({ ...formData, listing_type: "fixed_price" })}
-                      className={`p-4 border-2 text-center transition-colors ${
-                        formData.listing_type === "fixed_price" ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"
-                      }`}
-                    >
-                      <Tag className="h-8 w-8 text-primary mx-auto mb-2" />
-                      <p className="font-bold">Fixed Price</p>
-                      <p className="text-xs text-muted-foreground">Buy Now only</p>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Photos */}
-                <div className="bg-white border border-border p-6">
-                  <h2 className="font-bold text-lg mb-2">Photos</h2>
-                  <p className="text-sm text-muted-foreground mb-4">
-                    Add up to 10 photos. First image will be the cover.
-                  </p>
-
-                  <div className="grid grid-cols-5 gap-3">
-                    {images.map((img, i) => (
-                      <div key={i} className="relative aspect-square bg-muted">
-                        <img src={img} alt="" className="w-full h-full object-cover" />
-                        <button
-                          type="button"
-                          onClick={() => removeImage(i)}
-                          className="absolute -top-2 -right-2 w-6 h-6 bg-destructive text-white flex items-center justify-center rounded-full"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                        {i === 0 && (
-                          <span className="absolute bottom-0 left-0 right-0 bg-primary text-white text-xs text-center py-0.5">
-                            Cover
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                    
-                    {images.length < 10 && (
-                      <label className={`aspect-square border-2 border-dashed ${uploading ? "pointer-events-none opacity-60" : ""} border-border flex flex-col items-center justify-center cursor-pointer hover:border-primary transition-colors`}>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          multiple
-                          onChange={handleImageUpload}
-                          disabled={uploading}
-                          className="hidden"
-                        />
-                        <Camera className="h-6 w-6 text-muted-foreground mb-1" />
-                        <span className="text-xs text-muted-foreground">{uploading ? "Uploading..." : "Add"}</span>
-                      </label>
-                    )}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setStep(2)}
-                  className="w-full py-3 bg-primary text-white font-bold"
-                >
-                  Continue
-                </button>
-              </div>
-            )}
-
-            {/* Step 2: Details */}
-            {step === 2 && (
-              <div className="space-y-6">
-                <div className="bg-white border border-border p-6">
-                  <h2 className="font-bold text-lg mb-4">Item Details</h2>
-
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-sm font-medium mb-1">Title *</label>
-                      <input
-                        type="text"
-                        value={formData.title}
-                        onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                        className="w-full px-4 py-2 border border-input focus:border-primary outline-none"
-                        placeholder="What are you selling?"
-                        required
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-sm font-medium mb-1">Category *</label>
-                        <select
-                          value={formData.category}
-                          onChange={(e) => setFormData({ ...formData, category: e.target.value, subcategory: "" })}
-                          className="w-full px-4 py-2 border border-input focus:border-primary outline-none"
-                          required
-                        >
-                          <option value="">Select category</option>
-                          {Object.keys(categories).map((cat) => (
-                            <option key={cat} value={cat}>{cat}</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-sm font-medium mb-1">Subcategory</label>
-                        <select
-                          value={formData.subcategory}
-                          onChange={(e) => setFormData({ ...formData, subcategory: e.target.value })}
-                          className="w-full px-4 py-2 border border-input focus:border-primary outline-none"
-                          disabled={!formData.category}
-                        >
-                          <option value="">Select subcategory</option>
-                          {formData.category && categories[formData.category]?.map((sub) => (
-                            <option key={sub} value={sub}>{sub}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium mb-1">Description *</label>
-                      <textarea
-                        value={formData.description}
-                        onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                        rows={5}
-                        className="w-full px-4 py-2 border border-input focus:border-primary outline-none resize-none"
-                        placeholder="Describe your item in detail..."
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium mb-2">Condition *</label>
-                      <div className="grid grid-cols-5 gap-2">
-                        {conditions.map((c) => (
-                          <button
-                            key={c.value}
-                            type="button"
-                            onClick={() => setFormData({ ...formData, condition: c.value })}
-                            className={`p-2 border-2 text-center transition-colors ${
-                              formData.condition === c.value ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"
-                            }`}
-                          >
-                            <p className="font-medium text-sm">{c.label}</p>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-sm font-medium mb-1">City *</label>
-                        <select
-                          value={formData.city}
-                          onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                          className="w-full px-4 py-2 border border-input focus:border-primary outline-none"
-                          required
-                        >
-                          <option value="">Select city</option>
-                          {cities.map((city) => (
-                            <option key={city} value={city}>{city}</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-sm font-medium mb-1">Shipping Cost (CAD)</label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={formData.shipping_cost}
-                          onChange={(e) => setFormData({ ...formData, shipping_cost: e.target.value })}
-                          className="w-full px-4 py-2 border border-input focus:border-primary outline-none"
-                          placeholder="0 for free shipping"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setStep(1)}
-                    className="flex-1 py-3 border border-border font-medium"
-                  >
-                    Back
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setStep(3)}
-                    className="flex-1 py-3 bg-primary text-white font-bold"
-                  >
-                    Continue
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Step 3: Pricing */}
-            {step === 3 && (
-              <div className="space-y-6">
-                <div className="bg-white border border-border p-6">
-                  <h2 className="font-bold text-lg mb-4">Pricing & Duration</h2>
-
-                  <div className="space-y-4">
-                    {formData.listing_type !== "fixed_price" && (
-                      <>
-                        <div className="grid grid-cols-2 gap-4">
-                          <div>
-                            <label className="block text-sm font-medium mb-1">Starting Bid (CAD) *</label>
-                            <div className="relative">
-                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-                              <input
-                                type="number"
-                                min="0.01"
-                                step="0.01"
-                                value={formData.starting_bid}
-                                onChange={(e) => setFormData({ ...formData, starting_bid: e.target.value })}
-                                className="w-full pl-8 pr-4 py-2 border border-input focus:border-primary outline-none"
-                                placeholder="0.00"
-                                required
-                              />
-                            </div>
-                          </div>
-
-                          <div>
-                            <label className="block text-sm font-medium mb-1">Reserve Price (Optional)</label>
-                            <div className="relative">
-                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-                              <input
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                value={formData.reserve_price}
-                                onChange={(e) => setFormData({ ...formData, reserve_price: e.target.value })}
-                                className="w-full pl-8 pr-4 py-2 border border-input focus:border-primary outline-none"
-                                placeholder="Minimum you'll accept"
-                              />
-                            </div>
-                            <p className="text-xs text-muted-foreground mt-1">Item won't sell below this</p>
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-sm font-medium mb-2">Auction Duration</label>
-                          <div className="flex gap-2">
-                            {durations.map((d) => (
-                              <button
-                                key={d}
-                                type="button"
-                                onClick={() => setFormData({ ...formData, duration_days: d })}
-                                className={`flex-1 py-2 border-2 text-center ${
-                                  formData.duration_days === d ? "border-primary bg-primary/5" : "border-border"
-                                }`}
-                              >
-                                {d} day{d > 1 ? 's' : ''}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </>
-                    )}
-
-                    {(formData.listing_type === "fixed_price" || formData.listing_type === "auction_bin") && (
-                      <div>
-                        <label className="block text-sm font-medium mb-1">
-                          {formData.listing_type === "fixed_price" ? "Price" : "Buy It Now Price"} (CAD) *
-                        </label>
-                        <div className="relative max-w-xs">
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-                          <input
-                            type="number"
-                            min="0.01"
-                            step="0.01"
-                            value={formData.buy_it_now_price}
-                            onChange={(e) => setFormData({ ...formData, buy_it_now_price: e.target.value })}
-                            className="w-full pl-8 pr-4 py-2 border border-input focus:border-primary outline-none"
-                            placeholder="0.00"
-                            required={formData.listing_type === "fixed_price"}
-                          />
-                        </div>
-                        {formData.listing_type === "auction_bin" && (
-                          <p className="text-xs text-muted-foreground mt-1">
-                            Must be higher than starting bid. Ends auction immediately when purchased.
-                          </p>
-                        )}
-                      </div>
-                    )}
-
-                    {formData.listing_type === "fixed_price" && (
-                      <div>
-                        <label className="flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={formData.accepts_best_offer}
-                            onChange={(e) => setFormData({ ...formData, accepts_best_offer: e.target.checked })}
-                            className="accent-primary w-4 h-4"
-                          />
-                          <span className="text-sm font-medium">Accept Best Offers</span>
-                        </label>
-                        <p className="text-xs text-muted-foreground ml-6">Allow buyers to submit offers below your price</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Fee Notice */}
-                <div className="bg-yellow-50 border border-yellow-200 p-4 flex items-start gap-3">
-                  <Info className="h-5 w-5 text-yellow-600 flex-shrink-0 mt-0.5" />
-                  <div className="text-sm">
-                    <p className="font-medium text-yellow-800">Seller Fees</p>
-                    <p className="text-yellow-700">
-                      10% fee on final sale price. No listing fees. You only pay when your item sells.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Review Notice */}
-                <div className="bg-primary/10 border border-primary/20 p-4 flex items-start gap-3">
-                  <CheckCircle className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" />
-                  <div className="text-sm">
-                    <p className="font-medium">Admin Review Required</p>
-                    <p className="text-muted-foreground">
-                      Your listing will be reviewed before going live. Usually takes less than 24 hours.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setStep(2)}
-                    className="flex-1 py-3 border border-border font-medium"
-                  >
-                    Back
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="flex-1 py-3 bg-primary text-white font-bold disabled:opacity-50 flex items-center justify-center gap-2"
-                  >
-                    {loading ? (
-                      <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    ) : (
-                      <>
-                        Create Listing
-                        <ArrowRight className="h-5 w-5" />
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            )}
-          </form>
-        </div>
-      </div>
-
+      <main className="flex-1">{children}</main>
       <Footer />
     </div>
+  );
+
+  if (loading || (isEdit && authLoading)) return page(<div className="flex justify-center py-32"><Spinner size={28} /></div>);
+  if (loadError)
+    return page(
+      <div className="mx-auto max-w-[1280px] px-5 py-20 sm:px-8">
+        <EmptyState title={loadError} action={<Link to="/seller" className="font-semibold underline">Back to your listings</Link>} />
+      </div>
+    );
+
+  const canEnd = isEdit && listing?.status === "active" && bids === 0;
+  const subs = f.category ? categories[f.category] || [] : [];
+  const lockHint = locked ? "Locked after first bid" : undefined;
+  const sections = ["Photos", "Details", "Pricing", "Shipping"];
+
+  return page(
+    <>
+      <div className="mx-auto max-w-[1280px] px-5 pt-8 sm:px-8 sm:pt-10">
+        <h1 className="m-0 font-display text-[34px] font-extrabold tracking-[-0.03em] sm:text-[44px]" data-testid="create-listing-title">
+          {isEdit ? "Edit listing" : "Sell an item"}
+        </h1>
+        <ol className="m-0 mt-5 flex list-none flex-wrap gap-2 p-0 text-sm">
+          {sections.map((s, i) => (
+            <li key={s}>
+              <a href={`#sec-${s.toLowerCase()}`} className="flex items-center gap-2 rounded-full bg-wash py-2 pl-2 pr-3.5 text-ink-2 hover:text-ink">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-ink font-mono text-xs text-white">{i + 1}</span>{s}
+              </a>
+            </li>
+          ))}
+        </ol>
+
+        {isEdit && locked && (
+          <div className="mt-5 flex items-start gap-3 rounded-[14px] bg-warn-bg p-4 text-sm leading-relaxed text-warn-fg" data-testid="lock-banner">
+            <Lock size={20} className="mt-0.5 flex-none" aria-hidden="true" />
+            <div>
+              <strong>This listing has {bids} {bids === 1 ? "bid" : "bids"} — prices and duration are locked.</strong>{" "}
+              Changing the title, description, photos or category sends it back for a quick review.
+            </div>
+          </div>
+        )}
+        {!isEdit && !verified && (
+          <div className="mt-5 flex items-start gap-3 rounded-[14px] bg-warn-bg p-4 text-sm leading-relaxed text-warn-fg" data-testid="verify-banner">
+            <ShieldAlert size={20} className="mt-0.5 flex-none" aria-hidden="true" />
+            <div>
+              <strong>ID verification is required to sell.</strong> You can fill this in now, but listings only go live once your ID is verified.{" "}
+              <Link to="/verification" className="font-semibold underline">Verify your ID</Link>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="mx-auto flex max-w-[1280px] flex-wrap items-start gap-12 px-5 pb-[72px] pt-8 sm:px-8">
+        <form onSubmit={submit} noValidate className="flex min-w-0 flex-[999_1_600px] flex-col gap-10">
+          <fieldset id="sec-photos" className="m-0 border-0 p-0">
+            <legend className={legend}>Photos</legend>
+            <p className="m-0 mb-4 text-sm text-ink-2">Up to 10. The first is your cover. JPG, PNG, WEBP or GIF.</p>
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+              {images.map((src, i) => (
+                <div key={src + i} className="relative aspect-square overflow-hidden rounded-[14px] bg-wash">
+                  <img src={src} alt={`Photo ${i + 1}`} className="h-full w-full object-cover" />
+                  {i === 0 && <span className="absolute left-2 top-2 rounded-full bg-white px-2.5 py-1 text-xs font-semibold">Cover</span>}
+                  <button type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => setImages(images.filter((_, j) => j !== i))}
+                    className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-ink text-white"><X size={14} /></button>
+                </div>
+              ))}
+              {images.length < 10 && (
+                <label className={`flex aspect-square cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[14px] border-[1.5px] border-dashed border-line-strong bg-surface text-[13px] text-ink-2 focus-within:ring-2 focus-within:ring-ink ${uploading ? "pointer-events-none opacity-60" : "hover:border-ink"}`}>
+                  <input type="file" accept="image/*" multiple className="sr-only" onChange={handleUpload} disabled={uploading} />
+                  <Plus size={22} aria-hidden="true" />{uploading ? "Uploading..." : "Add photo"}
+                </label>
+              )}
+            </div>
+            {errors.images && <p className="mt-2 text-sm text-bad-fg" role="alert">{errors.images}</p>}
+          </fieldset>
+
+          <fieldset id="sec-details" className="m-0 flex flex-col gap-4 border-0 p-0">
+            <legend className={legend}>Details</legend>
+            <Field label="Title" required error={errors.title} hint={`${f.title.length} / 120`} value={f.title} maxLength={120}
+              onChange={set("title")} placeholder="What are you selling?" inputClassName="h-[50px]" />
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field as="select" label="Category" required error={errors.category} value={f.category}
+                onChange={(e) => setF((p) => ({ ...p, category: e.target.value, subcategory: "" }))} inputClassName="h-[50px]">
+                <option value="">Select</option>
+                {Object.keys(categories).map((c) => <option key={c} value={c}>{c}</option>)}
+              </Field>
+              <Field as="select" label="Subcategory" value={f.subcategory} onChange={set("subcategory")} disabled={!subs.length} inputClassName="h-[50px]">
+                <option value="">Select</option>
+                {subs.map((s) => <option key={s} value={s}>{s}</option>)}
+              </Field>
+              <Field as="select" label="Condition" value={f.condition} onChange={set("condition")} inputClassName="h-[50px]">
+                {CONDITIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </Field>
+            </div>
+            <Field as="textarea" label="Description" required error={errors.description} rows={5} value={f.description}
+              onChange={set("description")} placeholder="Condition, what's included, any flaws" inputClassName="py-3" />
+          </fieldset>
+
+          <fieldset id="sec-pricing" className="m-0 flex flex-col gap-4 border-0 p-0">
+            <legend className={legend}>Pricing &amp; format</legend>
+            <div role="radiogroup" aria-label="Format" className="grid gap-3 sm:grid-cols-3">
+              {FORMATS.map(([v, title, sub]) => (
+                <label key={v} className={`flex items-start gap-2.5 rounded-[14px] p-4 text-sm ${f.listing_type === v ? "border-[1.5px] border-ink" : "border border-line-strong"} ${locked ? "opacity-45" : "cursor-pointer"}`}>
+                  <input type="radio" name="fmt" value={v} checked={f.listing_type === v} disabled={locked}
+                    onChange={() => setVal("listing_type", v)} className="mt-0.5 accent-ink" />
+                  <span><strong className="block">{title}</strong><span className="text-ink-3">{sub}</span></span>
+                </label>
+              ))}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {f.listing_type !== "fixed_price" && (
+                <Money label="Starting bid" required id="starting_bid" value={f.starting_bid} onChange={set("starting_bid")}
+                  disabled={locked} error={errors.starting_bid} hint={lockHint} />
+              )}
+              {f.listing_type !== "fixed_price" && (
+                <Money label="Reserve price" id="reserve_price" value={f.reserve_price} onChange={set("reserve_price")}
+                  disabled={locked} error={errors.reserve_price} hint={lockHint || "Optional. Hidden from buyers"} />
+              )}
+              {f.listing_type !== "auction" && (
+                <Money label={f.listing_type === "fixed_price" ? "Price" : "Buy It Now price"} required={f.listing_type !== "auction"}
+                  id="buy_it_now_price" value={f.buy_it_now_price} onChange={set("buy_it_now_price")} disabled={locked}
+                  error={errors.buy_it_now_price} hint={lockHint || (f.listing_type === "auction_bin" ? "Above the starting bid" : undefined)} />
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-6">
+              <label className={`flex items-center gap-2.5 text-sm font-semibold ${locked ? "opacity-45" : ""}`}>
+                Duration
+                <select value={f.duration_days} onChange={(e) => setVal("duration_days", Number(e.target.value))} disabled={locked}
+                  className="h-11 rounded-[10px] border border-line-strong bg-white px-2.5 font-normal disabled:bg-surface">
+                  {DURATIONS.map((d) => <option key={d} value={d}>{d} {d === 1 ? "day" : "days"}</option>)}
+                </select>
+              </label>
+              {f.listing_type === "fixed_price" && (
+                <label className="flex items-center gap-2.5 text-sm">
+                  <input type="checkbox" checked={f.accepts_best_offer} onChange={set("accepts_best_offer")} className="h-[18px] w-[18px] accent-ink" />
+                  Accept best offers
+                </label>
+              )}
+            </div>
+            <p className="m-0 text-[13px] text-ink-3">
+              BidCa doesn't process payments. You and the buyer arrange payment and pickup or shipping directly after the sale.
+            </p>
+          </fieldset>
+
+          <fieldset id="sec-shipping" className="m-0 flex flex-col gap-4 border-0 p-0">
+            <legend className={legend}>Shipping &amp; pickup</legend>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field as="select" label="Pickup city" required error={errors.city} value={f.city} onChange={set("city")} inputClassName="h-[50px]">
+                <option value="">Select</option>
+                {f.city && !cities.includes(f.city) && <option value={f.city}>{f.city}</option>}
+                {cities.map((c) => <option key={c} value={c}>{c}</option>)}
+              </Field>
+              <Money label="Shipping cost" id="shipping_cost" value={f.shipping_cost} onChange={set("shipping_cost")}
+                error={errors.shipping_cost} hint="0 for pickup only or free shipping" />
+              <Field label="Ships from" value={f.shipping_from} onChange={set("shipping_from")} inputClassName="h-[50px]" />
+            </div>
+          </fieldset>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6">
+            {canEnd ? (
+              <button type="button" onClick={() => setConfirmEnd(true)} disabled={saving}
+                className="h-[50px] rounded-xl border border-line-strong bg-white px-5 font-semibold text-bad-fg hover:border-bad-fg">
+                End listing early
+              </button>
+            ) : !isEdit ? (
+              <span className="max-w-[360px] text-[13px] text-ink-3">An admin reviews new listings before they go live, usually within a few hours.</span>
+            ) : <span />}
+            <div className="flex gap-3">
+              <Link to="/seller" className="inline-flex h-[50px] items-center rounded-xl border border-line-strong px-5 font-semibold">Cancel</Link>
+              <button type="submit" disabled={saving || uploading || (!isEdit && !verified)} data-testid="submit-listing"
+                className="h-[50px] rounded-xl bg-red px-7 text-base font-semibold text-white hover:bg-red-text disabled:opacity-50">
+                {saving ? "Saving..." : isEdit ? "Save changes" : "Submit for review"}
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <aside className="min-w-0 max-w-full flex-[1_1_300px] lg:max-w-[360px]" aria-label="Buyer preview">
+          <div className="mb-3 text-xs uppercase tracking-[0.12em] text-ink-3">Buyer preview</div>
+          <div className="rounded-[18px] border border-line p-3.5">
+            <div className="aspect-square overflow-hidden rounded-xl bg-wash">
+              {images[0] ? <img src={images[0]} alt="" className="h-full w-full object-cover" />
+                : <div className="flex h-full w-full items-center justify-center text-ink-3"><ImageOff size={28} strokeWidth={1.5} /></div>}
+            </div>
+            <div className="mt-3.5 font-semibold leading-snug">{f.title || "Your listing title"}</div>
+            <div className="mt-2 flex items-baseline justify-between">
+              <span className="font-mono text-lg font-semibold tabular-nums">{formatCAD(previewPrice)}</span>
+              {f.listing_type !== "fixed_price" && <Countdown endTime={previewEnd} tone="red" className="text-[13px]" />}
+            </div>
+            <div className="mt-1 text-[13px] text-ink-3">
+              {[f.city, CONDITIONS.find(([v]) => v === f.condition)?.[1],
+                f.buy_it_now_price && f.listing_type === "auction_bin" ? `Buy It Now ${formatCAD(parseFloat(f.buy_it_now_price))}` : null,
+              ].filter(Boolean).join(" · ")}
+            </div>
+          </div>
+          <ul className="m-0 mt-5 list-disc pl-[18px] text-[13px] leading-[1.7] text-ink-2">
+            <li>Reserve stays hidden; buyers only see whether it's met.</li>
+            {!verified && <li>Get your Verified badge on every listing. <Link to="/verification" className="underline">Verify ID</Link></li>}
+          </ul>
+        </aside>
+      </div>
+
+      {confirmEnd && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4" onClick={() => setConfirmEnd(false)}>
+          <div role="dialog" aria-modal="true" aria-label="End listing early" onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <h2 className="m-0 font-display text-xl font-bold tracking-[-0.02em]">End this listing early?</h2>
+            <p className="mt-2 text-[15px] leading-relaxed text-ink-2">It will close now and be marked unsold. You can relist it later.</p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button type="button" onClick={() => setConfirmEnd(false)} className="h-10 rounded-[10px] border border-line-strong px-4 text-sm font-semibold">Keep listing</button>
+              <button type="button" onClick={endEarly} disabled={saving} className="h-10 rounded-[10px] bg-bad-fg px-4 text-sm font-semibold text-white disabled:opacity-50">End listing</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

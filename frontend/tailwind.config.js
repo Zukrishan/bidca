@@ -8,8 +8,12 @@ module.exports = {
   theme: {
         extend: {
                 fontFamily: {
-                        heading: ['Clash Display', 'sans-serif'],
-                        body: ['IBM Plex Sans', 'sans-serif'],
+                        display: ['"Inter Tight"', 'Inter', 'sans-serif'],
+                        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+                        // legacy aliases used by older pages
+                        heading: ['"Inter Tight"', 'Inter', 'sans-serif'],
+                        body: ['Inter', 'sans-serif'],
                 },
                 borderRadius: {
                         lg: 'var(--radius)',
@@ -50,6 +54,25 @@ module.exports = {
                         border: 'hsl(var(--border))',
                         input: 'hsl(var(--input))',
                         ring: 'hsl(var(--ring))',
+                        ink: {
+                                DEFAULT: '#111111',
+                                2: '#4a4a4a',
+                                3: '#6b6b6b',
+                        },
+                        line: {
+                                DEFAULT: '#ececec',
+                                strong: '#d9d9d9',
+                        },
+                        red: {
+                                ...require('tailwindcss/colors').red,
+                                DEFAULT: '#E31B23',
+                                text: '#c4141b',
+                        },
+                        wash: '#f2f2f0',
+                        surface: '#fafaf8',
+                        ok: { bg: '#eaf5ee', fg: '#1f6b3a' },
+                        warn: { bg: '#fff7e6', fg: '#6a4500' },
+                        bad: { bg: '#fdecec', fg: '#c4141b' },
                         brand: {
                                 red: '#E31B23',
                                 black: '#1A1A1A',

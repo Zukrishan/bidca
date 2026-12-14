@@ -1,94 +1,39 @@
+/**
+ * Footer - site footer (default export; no props): logo + tagline, Marketplace / Help / Legal link columns,
+ * "BC residents only" note and copyright.
+ */
 import React from "react";
 import { Link } from "react-router-dom";
-import { MapPin, EnvelopeSimple } from "@phosphor-icons/react";
+import Logo from "../bidca/Logo";
+
+const COLS = [
+  ["Marketplace", [["/auctions", "Browse"], ["/create-listing", "Sell an item"], ["/verification", "Get verified"]]],
+  ["Help", [["/how-it-works", "How it works"], ["/safety", "Safety tips"], ["/contact", "Contact us"]]],
+  ["Legal", [["/terms", "Terms of service"], ["/privacy", "Privacy policy"]]],
+];
 
 export default function Footer() {
   return (
-    <footer className="bg-secondary text-white" data-testid="footer">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-          {/* Brand */}
-          <div className="col-span-1 md:col-span-2">
-            <div className="flex items-center gap-2 mb-4">
-              <div className="bg-white rounded-md px-3 py-2"><img src="/logo_bidca.png" alt="BidCa.ca" className="h-10 w-auto" /></div>
-            </div>
-            <p className="text-gray-400 text-sm mb-4 max-w-sm">
-              British Columbia's trusted local auction platform. Buy and sell with confidence in your community.
-            </p>
-            <div className="flex items-center gap-2 text-gray-400 text-sm">
-              <MapPin className="h-4 w-4" />
-              <span>Exclusively serving British Columbia</span>
-            </div>
-          </div>
-
-          {/* Quick Links */}
-          <div>
-            <h4 className="font-heading font-bold text-sm uppercase tracking-wider mb-4">
-              Quick Links
-            </h4>
-            <ul className="space-y-2">
-              <li>
-                <Link to="/auctions" className="text-gray-400 hover:text-white text-sm transition-colors">
-                  Browse Auctions
-                </Link>
-              </li>
-              <li>
-                <Link to="/create-listing" className="text-gray-400 hover:text-white text-sm transition-colors">
-                  Start Selling
-                </Link>
-              </li>
-              <li>
-                <Link to="/verification" className="text-gray-400 hover:text-white text-sm transition-colors">
-                  Get Verified
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Support */}
-          <div>
-            <h4 className="font-heading font-bold text-sm uppercase tracking-wider mb-4">
-              Support
-            </h4>
-            <ul className="space-y-2">
-              <li>
-                <a href="#" className="text-gray-400 hover:text-white text-sm transition-colors">
-                  How It Works
-                </a>
-              </li>
-              <li>
-                <a href="#" className="text-gray-400 hover:text-white text-sm transition-colors">
-                  Safety Tips
-                </a>
-              </li>
-              <li>
-                <a href="#" className="text-gray-400 hover:text-white text-sm transition-colors">
-                  Contact Us
-                </a>
-              </li>
-            </ul>
-          </div>
+    <footer className="mt-auto border-t border-line bg-white" data-testid="footer">
+      <div className="mx-auto flex max-w-[1280px] flex-wrap justify-between gap-10 px-5 pb-8 pt-12 sm:px-8">
+        <div className="max-w-[300px]">
+          <Logo height={34} />
+          <p className="mt-4 text-sm leading-[1.55] text-ink-3">The auction marketplace for British Columbia residents.</p>
         </div>
-
-        <div className="border-t border-gray-800 mt-8 pt-8 flex flex-col sm:flex-row justify-between items-center gap-4">
-          <p className="text-gray-500 text-sm">
-            © {new Date().getFullYear()} BidCa.ca. All rights reserved.
-          </p>
-          <p className="text-gray-500 text-sm text-center sm:text-right">
-            Made with pride in British Columbia 🍁
-            <span className="mx-2 text-gray-700">·</span>
-            Designed &amp; developed by{" "}
-            <a
-              href="https://www.clsidea.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-gray-300 hover:text-white font-semibold"
-              data-testid="footer-clsidea"
-            >
-              CLS IDEA
-            </a>
-          </p>
+        <div className="flex flex-wrap gap-x-14 gap-y-8 text-sm">
+          {COLS.map(([title, links]) => (
+            <div key={title} className="flex flex-col gap-2.5">
+              <strong className="text-[13px] font-semibold">{title}</strong>
+              {links.map(([to, label]) => (
+                <Link key={to} to={to} className="text-ink hover:text-red">{label}</Link>
+              ))}
+            </div>
+          ))}
         </div>
+      </div>
+      <div className="mx-auto flex max-w-[1280px] flex-wrap justify-between gap-3 px-5 pb-8 pt-5 text-[13px] text-ink-3 sm:px-8">
+        <span>© 2026 BidCa.ca · BC residents only</span>
+        <span>Built by <a href="https://www.clsidea.com" className="text-ink-2 hover:text-red">CLS Idea</a></span>
       </div>
     </footer>
   );

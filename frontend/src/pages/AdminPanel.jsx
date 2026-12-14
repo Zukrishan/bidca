@@ -1,457 +1,385 @@
-import React, { useState, useEffect } from "react";
-import { useAuth, API, formatApiErrorDetail } from "../App";
-import Navbar from "../components/layout/Navbar";
+/** AdminPanel - Admin.dc.html, rendered inside AdminShell. Section synced to ?section=. */
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import axios from "axios";
 import { toast } from "sonner";
-import {
-  Gear,
-  Users,
-  Tag,
-  ShieldCheck,
-  Flag,
-  ChartBar,
-  CheckCircle,
-  X,
-  Eye,
-  Warning,
-  Trash,
-  UserCircle
-} from "@phosphor-icons/react";
+import { ImageOff, IdCard, UserRound, Search, RefreshCw } from "lucide-react";
+import { API, formatApiErrorDetail, formatCAD } from "../App";
+import AdminShell, { ADMIN_SECTIONS } from "../components/layout/AdminShell";
+import EmptyState from "../components/bidca/EmptyState";
+import Spinner from "../components/bidca/Spinner";
+import StatusPill from "../components/bidca/StatusPill";
+import { formatRelative, formatDate } from "../lib/format";
 
-export default function AdminPanel() {
-  const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState("dashboard");
-  const [stats, setStats] = useState(null);
-  const [listings, setListings] = useState([]);
-  const [users, setUsers] = useState([]);
-  const [verifications, setVerifications] = useState([]);
-  const [reports, setReports] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [listingFilter, setListingFilter] = useState("pending");
+const origin = () => API.replace(/\/api$/, "");
+const errMsg = (e) => formatApiErrorDetail(e.response?.data?.detail) || "Something went wrong";
+const card = "rounded-[18px] border border-line bg-white p-5 sm:px-6 sm:py-[22px]";
+const btnOutline = "h-[38px] rounded-[10px] border border-line-strong bg-white px-3.5 text-sm font-semibold hover:bg-wash disabled:opacity-50";
+const btnDark = "h-[38px] rounded-[10px] bg-ink px-3.5 text-sm font-semibold text-white hover:bg-ink-2 disabled:opacity-50";
 
+function ConfirmDialog({ confirm, onCancel }) {
+  const ref = useRef(null);
   useEffect(() => {
-    fetchData();
-  }, [activeTab, listingFilter]);
-
-  const fetchData = async () => {
-    setLoading(true);
-    try {
-      if (activeTab === "dashboard") {
-        const { data } = await axios.get(`${API}/admin/stats`);
-        setStats(data);
-      } else if (activeTab === "listings") {
-        const { data } = await axios.get(`${API}/admin/listings?status=${listingFilter}`);
-        setListings(data.listings || []);
-      } else if (activeTab === "users") {
-        const { data } = await axios.get(`${API}/admin/users`);
-        setUsers(data.users || []);
-      } else if (activeTab === "verifications") {
-        const { data } = await axios.get(`${API}/admin/verifications`);
-        setVerifications(data.verifications || []);
-      } else if (activeTab === "reports") {
-        const { data } = await axios.get(`${API}/admin/reports`);
-        setReports(data.reports || []);
-      }
-    } catch (error) {
-      console.error("Error fetching data:", error);
-      toast.error("Failed to fetch data");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleListingAction = async (listingId, status) => {
-    try {
-      await axios.put(`${API}/admin/listings/${listingId}`, { status });
-      toast.success(`Listing ${status}`);
-      fetchData();
-    } catch (error) {
-      toast.error(formatApiErrorDetail(error.response?.data?.detail));
-    }
-  };
-
-  const handleDeleteListing = async (listingId) => {
-    if (!window.confirm("Are you sure you want to delete this listing?")) return;
-    try {
-      await axios.delete(`${API}/admin/listings/${listingId}`);
-      toast.success("Listing deleted");
-      fetchData();
-    } catch (error) {
-      toast.error(formatApiErrorDetail(error.response?.data?.detail));
-    }
-  };
-
-  const handleUserAction = async (userId, action) => {
-    try {
-      const update = {};
-      if (action === "suspend") update.is_suspended = true;
-      if (action === "unsuspend") update.is_suspended = false;
-      if (action === "ban") update.is_banned = true;
-      if (action === "unban") update.is_banned = false;
-      
-      await axios.put(`${API}/admin/users/${userId}`, update);
-      toast.success(`User ${action}ed`);
-      fetchData();
-    } catch (error) {
-      toast.error(formatApiErrorDetail(error.response?.data?.detail));
-    }
-  };
-
-  const handleVerificationAction = async (verificationId, status) => {
-    try {
-      await axios.put(`${API}/admin/verifications/${verificationId}?status=${status}`);
-      toast.success(`Verification ${status}`);
-      fetchData();
-    } catch (error) {
-      toast.error(formatApiErrorDetail(error.response?.data?.detail));
-    }
-  };
-
-  const tabs = [
-    { id: "dashboard", label: "Dashboard", icon: ChartBar },
-    { id: "listings", label: "Listings", icon: Tag },
-    { id: "users", label: "Users", icon: Users },
-    { id: "verifications", label: "Verifications", icon: ShieldCheck },
-    { id: "reports", label: "Reports", icon: Flag },
-  ];
-
+    if (!confirm) return undefined;
+    ref.current?.focus();
+    const onKey = (e) => e.key === "Escape" && onCancel();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [confirm, onCancel]);
+  if (!confirm) return null;
   return (
-    <div className="min-h-screen bg-muted">
-      <Navbar />
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Header */}
-        <div className="flex items-center gap-3 mb-8">
-          <Gear className="h-8 w-8 text-primary" />
-          <h1 className="font-heading text-3xl font-bold" data-testid="admin-title">
-            Admin Panel
-          </h1>
-        </div>
-
-        <div className="flex flex-col lg:flex-row gap-6">
-          {/* Sidebar */}
-          <div className="lg:w-64 flex-shrink-0">
-            <div className="bg-white border border-border">
-              {tabs.map((tab) => (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`w-full flex items-center gap-3 px-4 py-3 text-left transition-colors ${
-                    activeTab === tab.id
-                      ? "bg-primary/10 text-primary border-l-4 border-primary"
-                      : "hover:bg-muted"
-                  }`}
-                  data-testid={`tab-${tab.id}`}
-                >
-                  <tab.icon className="h-5 w-5" />
-                  <span className="font-medium">{tab.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Content */}
-          <div className="flex-1">
-            {loading ? (
-              <div className="flex items-center justify-center py-12">
-                <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-              </div>
-            ) : (
-              <>
-                {/* Dashboard */}
-                {activeTab === "dashboard" && stats && (
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                    <div className="bg-white border border-border p-6">
-                      <p className="text-sm text-muted-foreground mb-1">Total Users</p>
-                      <p className="font-heading text-3xl font-bold">{stats.total_users}</p>
-                    </div>
-                    <div className="bg-white border border-border p-6">
-                      <p className="text-sm text-muted-foreground mb-1">Total Listings</p>
-                      <p className="font-heading text-3xl font-bold">{stats.total_listings}</p>
-                    </div>
-                    <div className="bg-white border border-border p-6">
-                      <p className="text-sm text-muted-foreground mb-1">Active Auctions</p>
-                      <p className="font-heading text-3xl font-bold text-green-600">{stats.active_auctions}</p>
-                    </div>
-                    <div className="bg-white border border-border p-6">
-                      <p className="text-sm text-muted-foreground mb-1">Pending Listings</p>
-                      <p className="font-heading text-3xl font-bold text-yellow-600">{stats.pending_listings}</p>
-                    </div>
-                    <div className="bg-white border border-border p-6">
-                      <p className="text-sm text-muted-foreground mb-1">Pending Verifications</p>
-                      <p className="font-heading text-3xl font-bold text-yellow-600">{stats.pending_verifications}</p>
-                    </div>
-                    <div className="bg-white border border-border p-6">
-                      <p className="text-sm text-muted-foreground mb-1">Total Bids</p>
-                      <p className="font-heading text-3xl font-bold">{stats.total_bids}</p>
-                    </div>
-                    <div className="bg-white border border-border p-6" data-testid="stat-gmv">
-                      <p className="text-sm text-muted-foreground mb-1">Gross Merchandise Value</p>
-                      <p className="font-heading text-3xl font-bold text-green-600">
-                        ${(stats.total_gmv || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </p>
-                    </div>
-                    <div className="bg-white border border-border p-6" data-testid="stat-revenue">
-                      <p className="text-sm text-muted-foreground mb-1">Platform Fee</p>
-                      <p className="font-heading text-2xl font-bold text-primary">Free</p>
-                      <p className="text-xs text-muted-foreground mt-1">No platform fees currently</p>
-                    </div>
-                    <div className="bg-white border border-border p-6" data-testid="stat-reports">
-                      <p className="text-sm text-muted-foreground mb-1">Pending Reports</p>
-                      <p className="font-heading text-3xl font-bold text-orange-600">{stats.pending_reports || 0}</p>
-                    </div>
-                  </div>
-                )}
-
-                {/* Listings */}
-                {activeTab === "listings" && (
-                  <div className="bg-white border border-border">
-                    <div className="flex border-b border-border">
-                      {["pending", "active", "ended", "rejected"].map((status) => (
-                        <button
-                          key={status}
-                          onClick={() => setListingFilter(status)}
-                          className={`flex-1 px-4 py-3 text-sm font-medium transition-colors ${
-                            listingFilter === status
-                              ? "border-b-2 border-primary text-primary"
-                              : "text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          {status.charAt(0).toUpperCase() + status.slice(1)}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="divide-y divide-border">
-                      {listings.length === 0 ? (
-                        <div className="p-8 text-center text-muted-foreground">
-                          No {listingFilter} listings
-                        </div>
-                      ) : (
-                        listings.map((listing) => (
-                          <div key={listing._id} className="p-4 flex items-center gap-4">
-                            <div className="w-16 h-16 bg-muted flex-shrink-0">
-                              {listing.images?.[0] ? (
-                                <img src={listing.images[0]} alt="" className="w-full h-full object-cover" />
-                              ) : (
-                                <div className="w-full h-full flex items-center justify-center">
-                                  <Tag className="h-6 w-6 text-muted-foreground" />
-                                </div>
-                              )}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <h3 className="font-medium truncate">{listing.title}</h3>
-                              <p className="text-sm text-muted-foreground">
-                                {listing.seller_name} • {listing.city}
-                              </p>
-                              <p className="text-sm font-bold">${listing.current_bid?.toLocaleString()}</p>
-                            </div>
-                            <div className="flex gap-2">
-                              {listingFilter === "pending" && (
-                                <>
-                                  <button
-                                    onClick={() => handleListingAction(listing._id, "active")}
-                                    className="p-2 bg-green-600 text-white hover:bg-green-700 transition-colors"
-                                    title="Approve"
-                                  >
-                                    <CheckCircle className="h-5 w-5" />
-                                  </button>
-                                  <button
-                                    onClick={() => handleListingAction(listing._id, "rejected")}
-                                    className="p-2 bg-destructive text-white hover:bg-destructive/90 transition-colors"
-                                    title="Reject"
-                                  >
-                                    <X className="h-5 w-5" />
-                                  </button>
-                                </>
-                              )}
-                              <button
-                                onClick={() => handleDeleteListing(listing._id)}
-                                className="p-2 border border-border hover:border-destructive hover:text-destructive transition-colors"
-                                title="Delete"
-                              >
-                                <Trash className="h-5 w-5" />
-                              </button>
-                            </div>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Users */}
-                {activeTab === "users" && (
-                  <div className="bg-white border border-border">
-                    <div className="divide-y divide-border">
-                      {users.length === 0 ? (
-                        <div className="p-8 text-center text-muted-foreground">
-                          No users found
-                        </div>
-                      ) : (
-                        users.map((u) => (
-                          <div key={u._id} className="p-4 flex items-center gap-4">
-                            <div className="w-12 h-12 bg-secondary text-white flex items-center justify-center font-bold flex-shrink-0">
-                              {u.full_name?.charAt(0) || "U"}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2">
-                                <h3 className="font-medium">{u.full_name}</h3>
-                                {u.role === "admin" && (
-                                  <span className="px-2 py-0.5 bg-primary text-white text-xs font-bold">
-                                    Admin
-                                  </span>
-                                )}
-                                {u.verification_badge && (
-                                  <ShieldCheck className="h-4 w-4 text-primary" weight="fill" />
-                                )}
-                                {u.is_suspended && (
-                                  <span className="px-2 py-0.5 bg-yellow-500 text-white text-xs font-bold">
-                                    Suspended
-                                  </span>
-                                )}
-                                {u.is_banned && (
-                                  <span className="px-2 py-0.5 bg-destructive text-white text-xs font-bold">
-                                    Banned
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-sm text-muted-foreground">{u.email}</p>
-                              <p className="text-sm text-muted-foreground">{u.city}</p>
-                            </div>
-                            {u.role !== "admin" && (
-                              <div className="flex gap-2">
-                                {u.is_suspended ? (
-                                  <button
-                                    onClick={() => handleUserAction(u._id, "unsuspend")}
-                                    className="px-3 py-1 bg-green-600 text-white text-sm font-medium hover:bg-green-700 transition-colors"
-                                  >
-                                    Unsuspend
-                                  </button>
-                                ) : (
-                                  <button
-                                    onClick={() => handleUserAction(u._id, "suspend")}
-                                    className="px-3 py-1 bg-yellow-500 text-white text-sm font-medium hover:bg-yellow-600 transition-colors"
-                                  >
-                                    Suspend
-                                  </button>
-                                )}
-                                {u.is_banned ? (
-                                  <button
-                                    onClick={() => handleUserAction(u._id, "unban")}
-                                    className="px-3 py-1 bg-green-600 text-white text-sm font-medium hover:bg-green-700 transition-colors"
-                                  >
-                                    Unban
-                                  </button>
-                                ) : (
-                                  <button
-                                    onClick={() => handleUserAction(u._id, "ban")}
-                                    className="px-3 py-1 bg-destructive text-white text-sm font-medium hover:bg-destructive/90 transition-colors"
-                                  >
-                                    Ban
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Verifications */}
-                {activeTab === "verifications" && (
-                  <div className="bg-white border border-border">
-                    <div className="divide-y divide-border">
-                      {verifications.length === 0 ? (
-                        <div className="p-8 text-center text-muted-foreground">
-                          No pending verifications
-                        </div>
-                      ) : (
-                        verifications.map((v) => (
-                          <div key={v._id} className="p-4">
-                            <div className="flex items-center gap-4 mb-4">
-                              <UserCircle className="h-10 w-10 text-muted-foreground" />
-                              <div>
-                                <h3 className="font-medium">{v.user_name}</h3>
-                                <p className="text-sm text-muted-foreground">{v.user_email}</p>
-                              </div>
-                            </div>
-                            <div className="grid grid-cols-2 gap-4 mb-4">
-                              <div>
-                                <p className="text-sm font-medium mb-2">Government ID</p>
-                                <img
-                                  src={v.government_id_url}
-                                  alt="ID"
-                                  className="w-full h-32 object-cover border border-border"
-                                />
-                              </div>
-                              <div>
-                                <p className="text-sm font-medium mb-2">Selfie</p>
-                                <img
-                                  src={v.selfie_url}
-                                  alt="Selfie"
-                                  className="w-full h-32 object-cover border border-border"
-                                />
-                              </div>
-                            </div>
-                            <div className="flex gap-2">
-                              <button
-                                onClick={() => handleVerificationAction(v._id, "approved")}
-                                className="flex-1 py-2 bg-green-600 text-white font-medium hover:bg-green-700 transition-colors"
-                              >
-                                Approve
-                              </button>
-                              <button
-                                onClick={() => handleVerificationAction(v._id, "rejected")}
-                                className="flex-1 py-2 bg-destructive text-white font-medium hover:bg-destructive/90 transition-colors"
-                              >
-                                Reject
-                              </button>
-                            </div>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Reports */}
-                {activeTab === "reports" && (
-                  <div className="bg-white border border-border">
-                    <div className="divide-y divide-border">
-                      {reports.length === 0 ? (
-                        <div className="p-8 text-center text-muted-foreground">
-                          No pending reports
-                        </div>
-                      ) : (
-                        reports.map((r) => (
-                          <div key={r._id} className="p-4">
-                            <div className="flex items-center gap-2 mb-2">
-                              <Warning className="h-5 w-5 text-yellow-600" />
-                              <span className="font-medium">{r.listing_title}</span>
-                            </div>
-                            <p className="text-sm text-muted-foreground mb-1">
-                              Reason: <span className="text-foreground">{r.reason}</span>
-                            </p>
-                            <p className="text-sm text-muted-foreground mb-2">
-                              {r.description}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              Reported by: {r.reporter_email}
-                            </p>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onCancel}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" className="w-full max-w-sm rounded-2xl bg-white p-6" onClick={(e) => e.stopPropagation()}>
+        <h2 id="confirm-title" className="m-0 font-display text-xl font-bold">{confirm.title}</h2>
+        <p className="mt-2 text-[15px] text-ink-2">{confirm.body}</p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" ref={ref} onClick={onCancel} className={btnOutline}>Cancel</button>
+          <button type="button" onClick={() => { const fn = confirm.onConfirm; onCancel(); fn(); }} className={`h-[38px] rounded-[10px] px-3.5 text-sm font-semibold text-white ${confirm.danger ? "bg-red-text hover:bg-red" : "bg-ink hover:bg-ink-2"}`} data-testid="confirm-ok">
+            {confirm.label || "Confirm"}
+          </button>
         </div>
       </div>
     </div>
+  );
+}
+
+function useLoad(fn, deps) {
+  const [state, setState] = useState({ data: null, loading: true, error: "" });
+  const run = useCallback(async () => {
+    setState((s) => ({ ...s, loading: true, error: "" }));
+    try {
+      setState({ data: await fn(), loading: false, error: "" });
+    } catch (e) {
+      setState({ data: null, loading: false, error: errMsg(e) });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  useEffect(() => { run(); }, [run]);
+  return [state, run];
+}
+
+function Async({ state, retry, empty, children }) {
+  if (state.loading && !state.data) return <div className="flex justify-center py-14"><Spinner /></div>;
+  if (state.error) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad-fg">
+        {state.error}
+        <button type="button" onClick={retry} className="inline-flex items-center gap-1.5 font-semibold underline"><RefreshCw size={14} />Retry</button>
+      </div>
+    );
+  }
+  if (empty) return empty;
+  return children;
+}
+
+function Thumb({ src, className = "h-14 w-14" }) {
+  return (
+    <div className={`flex-none overflow-hidden rounded-[10px] bg-wash ${className}`}>
+      {src ? <img src={src} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center text-ink-3"><ImageOff size={20} /></div>}
+    </div>
+  );
+}
+
+function PrivateImage({ url, alt, icon: Icon }) {
+  const [src, setSrc] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let objUrl; let dead = false;
+    const full = /^https?:/.test(url) ? url : `${origin()}${url}`;
+    // Only our own private uploads need the auth cookie; other hosts load as a plain <img>.
+    if (!full.startsWith(origin())) { setSrc(full); return undefined; }
+    axios.get(full, { responseType: "blob" })
+      .then((r) => { if (!dead) { objUrl = URL.createObjectURL(r.data); setSrc(objUrl); } })
+      .catch(() => !dead && setFailed(true));
+    return () => { dead = true; if (objUrl) URL.revokeObjectURL(objUrl); };
+  }, [url]);
+  return (
+    <a href={src || undefined} target="_blank" rel="noreferrer" aria-label={`${alt} (open full size)`} className="flex aspect-[1.58] flex-1 items-center justify-center overflow-hidden rounded-[10px] bg-wash text-ink-3">
+      {src ? <img src={src} alt={alt} className="h-full w-full object-cover" /> : failed ? <span className="px-2 text-center text-xs">Could not load image</span> : <Icon size={32} strokeWidth={1.3} aria-hidden="true" />}
+    </a>
+  );
+}
+
+function SectionCard({ title, aside, children, className = "" }) {
+  return (
+    <section className={`${card} ${className}`}>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="m-0 font-display text-xl font-bold">{title}</h2>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/* ---------- listings ---------- */
+function ListingRow({ l, busy, onApprove, onReject, onDelete }) {
+  const pending = l.status === "pending";
+  return (
+    <div className="grid grid-cols-[56px_minmax(0,1fr)] items-center gap-x-4 gap-y-3 border-t border-[#f0f0f0] pt-3.5 sm:grid-cols-[56px_minmax(0,1fr)_90px_auto]" data-testid={`admin-listing-${l._id}`}>
+      <Thumb src={l.images?.[0]} />
+      <div className="min-w-0">
+        <div className="truncate text-[15px] font-semibold">{l.title}</div>
+        <div className="mt-0.5 text-[13px] text-ink-3">{[l.seller_name, l.category, l.created_at && formatRelative(l.created_at)].filter(Boolean).join(" · ")}</div>
+      </div>
+      <div className="col-start-2 flex items-center gap-3 font-mono font-semibold sm:col-start-auto sm:justify-end">
+        {formatCAD(l.current_bid ?? l.starting_bid)}
+        {!pending && <StatusPill status={l.status} />}
+      </div>
+      <div className="col-span-2 flex flex-wrap justify-end gap-2 sm:col-span-1">
+        {pending && <button type="button" disabled={busy} onClick={() => onReject(l)} className={btnOutline}>Reject</button>}
+        {pending && <button type="button" disabled={busy} onClick={() => onApprove(l)} className={btnDark}>Approve</button>}
+        <button type="button" disabled={busy} onClick={() => onDelete(l)} className={`${btnOutline} text-bad-fg`}>Delete</button>
+      </div>
+    </div>
+  );
+}
+
+function useListingActions(reload, ask) {
+  const [busy, setBusy] = useState(false);
+  const act = async (fn, ok) => {
+    setBusy(true);
+    try { await fn(); toast.success(ok); await reload(); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+  };
+  return {
+    busy,
+    approve: (l) => act(() => axios.put(`${API}/admin/listings/${l._id}`, { status: "active" }), "Listing approved"),
+    reject: (l) => ask({ title: "Reject this listing?", body: `"${l.title}" will be rejected and the seller notified.`, label: "Reject", danger: true, onConfirm: () => act(() => axios.put(`${API}/admin/listings/${l._id}`, { status: "rejected" }), "Listing rejected") }),
+    remove: (l) => ask({ title: "Delete this listing?", body: `"${l.title}" and its bids will be permanently deleted. This cannot be undone.`, label: "Delete", danger: true, onConfirm: () => act(() => axios.delete(`${API}/admin/listings/${l._id}`), "Listing deleted") }),
+  };
+}
+
+function ListingsPanel({ ask, onChanged }) {
+  const [status, setStatus] = useState("pending");
+  const [state, reload] = useLoad(async () => (await axios.get(`${API}/admin/listings`, { params: { status, limit: 50 } })).data, [status]);
+  const a = useListingActions(async () => { await reload(); onChanged(); }, ask);
+  const list = state.data?.listings || [];
+  return (
+    <SectionCard
+      title="Listings"
+      aside={
+        <label className="flex items-center gap-2 text-sm text-ink-2">Status
+          <select value={status} onChange={(e) => setStatus(e.target.value)} className="h-9 rounded-[10px] border border-line-strong bg-white px-2.5 text-sm text-ink">
+            {["pending", "active", "rejected", "sold", "unsold", "ended"].map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </label>
+      }
+    >
+      <div className="mt-3">
+        <Async state={state} retry={reload} empty={!state.loading && !list.length ? <EmptyState title={`No ${status} listings`} description="Nothing to review here." /> : null}>
+          {list.map((l) => <ListingRow key={l._id} l={l} busy={a.busy} onApprove={a.approve} onReject={a.reject} onDelete={a.remove} />)}
+          {state.data?.total > list.length && <p className="mt-4 text-sm text-ink-3">Showing {list.length} of {state.data.total}.</p>}
+        </Async>
+      </div>
+    </SectionCard>
+  );
+}
+
+/* ---------- verifications ---------- */
+function VerificationCard({ v, busy, onReview }) {
+  return (
+    <div className={card} data-testid={`admin-verification-${v._id}`}>
+      <div className="flex gap-3">
+        <PrivateImage url={v.government_id_url} alt={`Government ID of ${v.user_name}`} icon={IdCard} />
+        <PrivateImage url={v.selfie_url} alt={`Selfie of ${v.user_name}`} icon={UserRound} />
+      </div>
+      <div className="mt-3.5 font-semibold">{v.user_name || "Unknown user"}</div>
+      <div className="mt-0.5 text-[13px] text-ink-3">{v.user_email} · submitted {formatRelative(v.created_at)}</div>
+      <div className="mt-3 flex gap-2">
+        <button type="button" disabled={busy} onClick={() => onReview(v, "rejected")} className="h-[42px] flex-1 rounded-[10px] border border-line-strong bg-white font-semibold hover:bg-wash disabled:opacity-50">Reject</button>
+        <button type="button" disabled={busy} onClick={() => onReview(v, "approved")} className="h-[42px] flex-1 rounded-[10px] bg-ok-fg font-semibold text-white hover:opacity-90 disabled:opacity-50">Approve</button>
+      </div>
+    </div>
+  );
+}
+
+function VerificationsPanel({ ask, onChanged }) {
+  const [state, reload] = useLoad(async () => (await axios.get(`${API}/admin/verifications`, { params: { status: "pending", limit: 50 } })).data, []);
+  const [busy, setBusy] = useState(false);
+  const review = (v, status) => {
+    const go = async () => {
+      setBusy(true);
+      try { await axios.put(`${API}/admin/verifications/${v._id}`, null, { params: { status } }); toast.success(`Verification ${status}`); await reload(); onChanged(); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+    };
+    if (status === "rejected") ask({ title: "Reject verification?", body: `${v.user_name || "This user"} will be told their verification was rejected.`, label: "Reject", danger: true, onConfirm: go });
+    else go();
+  };
+  const list = state.data?.verifications || [];
+  return (
+    <Async state={state} retry={reload} empty={!state.loading && !list.length ? <EmptyState title="No pending verifications" description="New ID checks will show up here." /> : null}>
+      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+        {list.map((v) => <VerificationCard key={v._id} v={v} busy={busy} onReview={review} />)}
+      </div>
+    </Async>
+  );
+}
+
+/* ---------- reports ---------- */
+function ReportItem({ r }) {
+  return (
+    <div className="border-t border-[#f0f0f0] pt-3 text-sm" data-testid={`admin-report-${r._id}`}>
+      <div className="flex justify-between gap-2"><strong>{r.reason}</strong><span className="text-[13px] text-ink-3">{formatRelative(r.created_at)}</span></div>
+      <div className="mt-0.5 text-ink-2">{r.listing_title || "Listing removed"}</div>
+      {r.description && <p className="mb-0 mt-1 text-ink-2">{r.description}</p>}
+      {r.reporter_email && <div className="mt-1 text-[13px] text-ink-3">Reported by {r.reporter_email}</div>}
+    </div>
+  );
+}
+
+function ReportsPanel() {
+  const [state, reload] = useLoad(async () => (await axios.get(`${API}/admin/reports`, { params: { limit: 50 } })).data, []);
+  const list = state.data?.reports || [];
+  return (
+    <SectionCard title="Open reports" aside={<span className="font-mono text-[13px] text-red-text">{state.data?.total ?? 0} open</span>}>
+      <div className="mt-3 flex flex-col gap-3">
+        <Async state={state} retry={reload} empty={!state.loading && !list.length ? <EmptyState title="No open reports" /> : null}>
+          {list.map((r) => <ReportItem key={r._id} r={r} />)}
+        </Async>
+      </div>
+    </SectionCard>
+  );
+}
+
+/* ---------- users ---------- */
+function UsersPanel({ ask, me }) {
+  const [q, setQ] = useState("");
+  const [search, setSearch] = useState("");
+  useEffect(() => { const t = setTimeout(() => setSearch(q.trim()), 300); return () => clearTimeout(t); }, [q]);
+  const [state, reload] = useLoad(async () => (await axios.get(`${API}/admin/users`, { params: { search: search || undefined, limit: 50 } })).data, [search]);
+  const [busy, setBusy] = useState(false);
+  const update = async (u, body, ok) => {
+    setBusy(true);
+    try { await axios.put(`${API}/admin/users/${u._id}`, body); toast.success(ok); await reload(); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+  };
+  const status = (u) => (u.is_banned ? "Banned" : u.is_suspended ? "Suspended" : u.verification_status === "verified" ? "Verified" : "Active");
+  const actions = (u) => {
+    if (u.role === "admin") return null;
+    const link = "text-[13px] font-semibold underline disabled:opacity-50";
+    return (
+      <div className="flex justify-end gap-3">
+        {u.is_banned ? (
+          <button type="button" disabled={busy} className={link} onClick={() => update(u, { is_banned: false }, "User unbanned")}>Unban</button>
+        ) : (
+          <>
+            {u.is_suspended ? (
+              <button type="button" disabled={busy} className={link} onClick={() => update(u, { is_suspended: false }, "User unsuspended")}>Unsuspend</button>
+            ) : (
+              <button type="button" disabled={busy} className={link} onClick={() => ask({ title: "Suspend this user?", body: `${u.full_name} will not be able to bid or list until unsuspended.`, label: "Suspend", danger: true, onConfirm: () => update(u, { is_suspended: true }, "User suspended") })}>Suspend</button>
+            )}
+            <button type="button" disabled={busy} className={`${link} text-bad-fg`} onClick={() => ask({ title: "Ban this user?", body: `${u.full_name} will be banned from BidCa.`, label: "Ban", danger: true, onConfirm: () => update(u, { is_banned: true }, "User banned") })}>Ban</button>
+          </>
+        )}
+      </div>
+    );
+  };
+  const list = state.data?.users || [];
+  return (
+    <SectionCard
+      title="Users"
+      aside={
+        <label className="flex h-10 w-full max-w-[280px] items-center gap-2 rounded-full border border-line-strong px-3.5 sm:w-[280px]">
+          <Search size={16} className="text-ink-3" aria-hidden="true" />
+          <input type="search" aria-label="Search users" placeholder="Name or email" value={q} onChange={(e) => setQ(e.target.value)} className="min-w-0 flex-1 border-0 bg-transparent text-sm outline-none" />
+        </label>
+      }
+    >
+      <div className="mt-3">
+        <Async state={state} retry={reload} empty={!state.loading && !list.length ? <EmptyState title="No users found" description="Try a different name or email." /> : null}>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] border-collapse text-sm">
+              <thead>
+                <tr className="text-left text-xs uppercase tracking-[0.08em] text-ink-3">
+                  <th scope="col" className="py-2.5 font-medium">Name</th><th scope="col" className="py-2.5 font-medium">City</th>
+                  <th scope="col" className="py-2.5 font-medium">Role</th><th scope="col" className="py-2.5 font-medium">Status</th>
+                  <th scope="col" className="py-2.5 text-right font-medium">Joined</th><th scope="col" className="py-2.5 pl-4"><span className="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((u) => (
+                  <tr key={u._id} className="border-t border-[#f0f0f0]" data-testid={`admin-user-${u._id}`}>
+                    <td className="py-3"><div className="font-semibold">{u.full_name}{me?.id === u._id || me?._id === u._id ? " (you)" : ""}</div><div className="text-[13px] text-ink-3">{u.email}</div></td>
+                    <td className="py-3">{u.city || "-"}</td>
+                    <td className="py-3 capitalize">{u.role}</td>
+                    <td className={`py-3 ${u.is_banned || u.is_suspended ? "text-bad-fg" : u.verification_status === "verified" ? "text-ok-fg" : "text-ink-3"}`}>{status(u)}</td>
+                    <td className="py-3 text-right text-ink-3">{u.created_at ? formatDate(u.created_at) : "-"}</td>
+                    <td className="py-3 pl-4">{actions(u)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {state.data?.total > list.length && <p className="mt-3 text-sm text-ink-3">Showing {list.length} of {state.data.total}. Search to narrow down.</p>}
+        </Async>
+      </div>
+    </SectionCard>
+  );
+}
+
+/* ---------- overview ---------- */
+function Overview({ stats, ask, onChanged, goto }) {
+  const s = stats.data;
+  const tiles = s && [
+    ["Users", s.total_users], ["Active auctions", s.active_auctions],
+    ["Listings awaiting review", s.pending_listings, true], ["ID checks waiting", s.pending_verifications, true],
+    ["Bids placed", s.total_bids], ["Completed sales", s.total_transactions],
+    ["Total sales value", formatCAD(s.total_gmv)], ["Open reports", s.pending_reports, true],
+  ];
+  const [queue, reloadQ] = useLoad(async () => (await axios.get(`${API}/admin/listings`, { params: { status: "pending", limit: 4 } })).data, []);
+  const [reports, reloadR] = useLoad(async () => (await axios.get(`${API}/admin/reports`, { params: { limit: 3 } })).data, []);
+  const a = useListingActions(async () => { await reloadQ(); onChanged(); }, ask);
+  const ql = queue.data?.listings || [];
+  const rl = reports.data?.reports || [];
+  return (
+    <>
+      <Async state={stats} retry={onChanged}>
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          {tiles?.map(([k, v, hot]) => (
+            <div key={k} className="rounded-2xl border border-line bg-white px-4 py-4 sm:px-5 sm:py-[18px]">
+              <div className="text-[13px] text-ink-3">{k}</div>
+              <div className={`mt-1.5 font-mono text-2xl font-semibold sm:text-[28px] ${hot && v ? "text-red-text" : ""}`}>{v}</div>
+            </div>
+          ))}
+        </div>
+      </Async>
+      <div className="mt-7 grid items-start gap-5 xl:grid-cols-[1.5fr_1fr]">
+        <SectionCard title="Listings to review" aside={<button type="button" onClick={() => goto("listings")} className="text-[13px] font-semibold hover:text-red">All {queue.data?.total ?? ""} &rarr;</button>}>
+          <div className="mt-3">
+            <Async state={queue} retry={reloadQ} empty={!queue.loading && !ql.length ? <EmptyState title="Queue is clear" description="No listings are waiting for review." /> : null}>
+              {ql.map((l) => <ListingRow key={l._id} l={l} busy={a.busy} onApprove={a.approve} onReject={a.reject} onDelete={a.remove} />)}
+            </Async>
+          </div>
+        </SectionCard>
+        <SectionCard title="Reports" aside={<span className="font-mono text-[13px] text-red-text">{reports.data?.total ?? 0} open</span>}>
+          <div className="mt-3 flex flex-col gap-3">
+            <Async state={reports} retry={reloadR} empty={!reports.loading && !rl.length ? <p className="text-sm text-ink-3">No open reports.</p> : null}>
+              {rl.map((r) => <ReportItem key={r._id} r={r} />)}
+            </Async>
+          </div>
+        </SectionCard>
+      </div>
+    </>
+  );
+}
+
+export default function AdminPanel() {
+  const [params, setParams] = useSearchParams();
+  const raw = params.get("section");
+  const section = ADMIN_SECTIONS.some(([k]) => k === raw) ? raw : "overview";
+  const [confirm, setConfirm] = useState(null);
+  const ask = useCallback((c) => setConfirm(c), []);
+  const closeConfirm = useCallback(() => setConfirm(null), []);
+  const goto = (key) => setParams(key === "overview" ? {} : { section: key }, { replace: true });
+  const [stats, reloadStats] = useLoad(async () => (await axios.get(`${API}/admin/stats`)).data, []);
+  const counts = stats.data ? { listings: stats.data.pending_listings, verifications: stats.data.pending_verifications, reports: stats.data.pending_reports } : {};
+
+  return (
+    <AdminShell section={section} onSection={goto} counts={counts}>
+      {section === "overview" && <Overview stats={stats} ask={ask} onChanged={reloadStats} goto={goto} />}
+      {section === "listings" && <ListingsPanel ask={ask} onChanged={reloadStats} />}
+      {section === "verifications" && <VerificationsPanel ask={ask} onChanged={reloadStats} />}
+      {section === "reports" && <ReportsPanel />}
+      {section === "users" && <UsersPanel ask={ask} />}
+      <ConfirmDialog confirm={confirm} onCancel={closeConfirm} />
+    </AdminShell>
   );
 }

@@ -17,6 +17,17 @@ import AdminPanel from "./pages/AdminPanel";
 import SellerDashboard from "./pages/SellerDashboard";
 import Watchlist from "./pages/Watchlist";
 import UserProfile from "./pages/UserProfile";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
+import Notifications from "./pages/Notifications";
+import Checkout from "./pages/Checkout";
+import Settings from "./pages/Settings";
+import HowItWorks from "./pages/HowItWorks";
+import Safety from "./pages/Safety";
+import Contact from "./pages/Contact";
+import Legal from "./pages/Legal";
+import NotFound from "./pages/NotFound";
+import Spinner from "./components/bidca/Spinner";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || window.location.origin;
 export const API = `${BACKEND_URL}/api`;
@@ -117,11 +128,7 @@ function ProtectedRoute({ children, adminOnly = false }) {
   const location = useLocation();
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
+    return <Spinner fullPage />;
   }
 
   if (!user) {
@@ -135,11 +142,21 @@ function ProtectedRoute({ children, adminOnly = false }) {
   return children;
 }
 
+// Scroll to top on route change
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
+
 // App Component
 function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <ScrollToTop />
         <Toaster position="top-right" richColors />
         <Routes>
           <Route path="/" element={<Home />} />
@@ -148,6 +165,13 @@ function App() {
           <Route path="/auctions" element={<BrowseAuctions />} />
           <Route path="/auctions/:id" element={<AuctionDetail />} />
           <Route path="/users/:id" element={<UserProfile />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/how-it-works" element={<HowItWorks />} />
+          <Route path="/safety" element={<Safety />} />
+          <Route path="/contact" element={<Contact />} />
+          <Route path="/terms" element={<Legal doc="terms" />} />
+          <Route path="/privacy" element={<Legal doc="privacy" />} />
           <Route
             path="/dashboard"
             element={
@@ -176,7 +200,7 @@ function App() {
             path="/create-listing"
             element={
               <ProtectedRoute>
-                <CreateListing />
+                <CreateListing mode="create" />
               </ProtectedRoute>
             }
           />
@@ -196,7 +220,39 @@ function App() {
               </ProtectedRoute>
             }
           />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route
+            path="/notifications"
+            element={
+              <ProtectedRoute>
+                <Notifications />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/purchases/:transactionId"
+            element={
+              <ProtectedRoute>
+                <Checkout />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <ProtectedRoute>
+                <Settings />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/listings/:id/edit"
+            element={
+              <ProtectedRoute>
+                <CreateListing mode="edit" />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>

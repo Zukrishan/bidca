@@ -1,891 +1,279 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import { io } from "socket.io-client";
 import axios from "axios";
+import { toast } from "sonner";
+import { Truck, MapPin, Pencil, BadgeCheck } from "lucide-react";
 import { API, useAuth, formatApiErrorDetail, formatCAD } from "../App";
 import Navbar from "../components/layout/Navbar";
 import Footer from "../components/layout/Footer";
-import { toast } from "sonner";
-import {
-  Gavel,
-  MapPin,
-  ShieldCheck,
-  Clock,
-  User,
-  ArrowLeft,
-  ArrowRight,
-  Heart,
-  HeartStraight,
-  Flag,
-  Star,
-  Lightning,
-  Tag,
-  Package,
-  Timer,
-  CheckCircle,
-  Warning,
-  Eye,
-  CaretLeft,
-  CaretRight
-} from "@phosphor-icons/react";
+import Spinner from "../components/bidca/Spinner";
+import EmptyState from "../components/bidca/EmptyState";
+import AuctionGallery from "../components/bidca/AuctionGallery";
+import AuctionBidPanel from "../components/bidca/AuctionBidPanel";
+import { ConfirmDialog, ReportDialog } from "../components/bidca/AuctionDialogs";
+import { formatDate, formatRelative, maskName } from "../lib/format";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || window.location.origin;
-
-// Countdown Timer
-function CountdownTimer({ endTime, onEnd, large = false }) {
-  const [timeLeft, setTimeLeft] = useState(calculateTimeLeft());
-
-  function calculateTimeLeft() {
-    const difference = new Date(endTime) - new Date();
-    if (difference <= 0) return { ended: true };
-    return {
-      days: Math.floor(difference / (1000 * 60 * 60 * 24)),
-      hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
-      minutes: Math.floor((difference / 1000 / 60) % 60),
-      seconds: Math.floor((difference / 1000) % 60),
-      ended: false
-    };
-  }
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const newTime = calculateTimeLeft();
-      setTimeLeft(newTime);
-      if (newTime.ended && onEnd) onEnd();
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [endTime, onEnd]);
-
-  if (timeLeft.ended) {
-    return <span className="text-muted-foreground">Auction Ended</span>;
-  }
-
-  const isUrgent = timeLeft.days === 0 && timeLeft.hours < 1;
-
-  if (large) {
-    return (
-      <div className={`flex gap-3 ${isUrgent ? 'animate-bid-pulse' : ''}`}>
-        {timeLeft.days > 0 && (
-          <div className="text-center">
-            <div className={`text-2xl font-bold font-mono ${isUrgent ? 'text-primary' : ''}`}>{timeLeft.days}</div>
-            <div className="text-xs text-muted-foreground uppercase">Days</div>
-          </div>
-        )}
-        <div className="text-center">
-          <div className={`text-2xl font-bold font-mono tabular-nums ${isUrgent ? 'text-primary' : ''}`}>
-            {String(timeLeft.hours).padStart(2, '0')}
-          </div>
-          <div className="text-xs text-muted-foreground uppercase">Hrs</div>
-        </div>
-        <div className="text-center">
-          <div className={`text-2xl font-bold font-mono tabular-nums ${isUrgent ? 'text-primary' : ''}`}>
-            {String(timeLeft.minutes).padStart(2, '0')}
-          </div>
-          <div className="text-xs text-muted-foreground uppercase">Min</div>
-        </div>
-        <div className="text-center">
-          <div className={`text-2xl font-bold font-mono tabular-nums ${isUrgent ? 'text-primary' : ''}`}>
-            {String(timeLeft.seconds).padStart(2, '0')}
-          </div>
-          <div className="text-xs text-muted-foreground uppercase">Sec</div>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <span className={`font-mono tabular-nums ${isUrgent ? 'text-primary font-bold' : ''}`}>
-      {timeLeft.days > 0 && `${timeLeft.days}d `}
-      {String(timeLeft.hours).padStart(2, '0')}:
-      {String(timeLeft.minutes).padStart(2, '0')}:
-      {String(timeLeft.seconds).padStart(2, '0')}
-    </span>
-  );
-}
+const COND = { new: "New", like_new: "Like new", good: "Good", fair: "Fair", poor: "For parts" };
+const initials = (n) => (n || "?").split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
 
 export default function AuctionDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user, isAuthenticated } = useAuth();
+  const location = useLocation();
+  const { isAuthenticated } = useAuth();
   const socketRef = useRef(null);
 
   const [listing, setListing] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [bidAmount, setBidAmount] = useState("");
-  const [bidding, setBidding] = useState(false);
-  const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const [notFound, setNotFound] = useState(false);
+  const [error, setError] = useState(false);
   const [isWatching, setIsWatching] = useState(false);
-  const [showBidConfirm, setShowBidConfirm] = useState(false);
-  const [showBuyNowConfirm, setShowBuyNowConfirm] = useState(false);
-  const [showSniperModal, setShowSniperModal] = useState(false);
-  const [showReportModal, setShowReportModal] = useState(false);
-  const [sniperMinutes, setSniperMinutes] = useState(5);
-  const [reportReason, setReportReason] = useState("");
-  const [reportDesc, setReportDesc] = useState("");
+  const [report, setReport] = useState(false);
+  const [endConfirm, setEndConfirm] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [more, setMore] = useState([]);
 
-  useEffect(() => {
-    fetchListing();
-    setupSocket();
-
-    return () => {
-      if (socketRef.current?.connected) {
-        socketRef.current.emit("leave_auction", { auction_id: id });
-        socketRef.current.disconnect();
-      }
-    };
-  }, [id]);
-
-  const setupSocket = useCallback(() => {
-    socketRef.current = io(BACKEND_URL, { path: "/api/socket.io" });
-
-    socketRef.current.on("connect", () => {
-      socketRef.current.emit("join_auction", { auction_id: id });
-    });
-
-    socketRef.current.on("bid_update", (data) => {
-      if (data.listing_id === id) {
-        setListing((prev) => prev ? ({
-          ...prev,
-          current_bid: data.current_bid,
-          bid_count: data.bid_count,
-          bid_increment: data.bid_increment,
-          reserve_met: data.reserve_met
-        }) : prev);
-        toast.info(`New bid: ${formatCAD(data.current_bid)}`);
-      }
-    });
-
-    socketRef.current.on("auction_ended", (data) => {
-      if (data.listing_id === id) {
-        setListing((prev) => prev ? ({ ...prev, status: "sold" }) : prev);
-        toast.info("Auction has ended!");
-      }
-    });
-  }, [id]);
-
-  const fetchListing = async () => {
+  const fetchListing = useCallback(async (quiet = false) => {
+    if (!quiet) { setLoading(true); setError(false); setNotFound(false); }
     try {
       const { data } = await axios.get(`${API}/listings/${id}`);
       setListing(data);
-      setIsWatching(data.is_watching || false);
-      if (data.current_bid && data.bid_increment) {
-        const minBid = data.bid_count > 0 ? data.current_bid + data.bid_increment : data.current_bid;
-        setBidAmount(minBid.toFixed(2));
-      }
-    } catch (error) {
-      console.error("Error:", error);
-      toast.error("Listing not found");
-      navigate("/auctions");
-    } finally {
-      setLoading(false);
-    }
-  };
+      setIsWatching(!!data.is_watching);
+    } catch (e) {
+      if (!quiet) { if (e.response?.status === 404 || e.response?.status === 400) setNotFound(true); else setError(true); }
+    } finally { setLoading(false); }
+  }, [id]);
+
+  useEffect(() => { fetchListing(); window.scrollTo({ top: 0 }); }, [fetchListing]);
+
+  // Live updates
+  useEffect(() => {
+    const socket = io(BACKEND_URL, { path: "/api/socket.io" });
+    socketRef.current = socket;
+    socket.on("connect", () => socket.emit("join_auction", { auction_id: id }));
+    socket.on("bid_update", (data) => {
+      if (data.listing_id !== id) return;
+      setListing((prev) => {
+        if (!prev) return prev;
+        const row = { amount: data.current_bid, bidder_name: data.highest_bidder_name || "", created_at: new Date().toISOString(), is_auto_bid: false };
+        return {
+          ...prev,
+          current_bid: data.current_bid, bid_count: data.bid_count, bid_increment: data.bid_increment, reserve_met: data.reserve_met,
+          ...(data.highest_bidder_id ? { highest_bidder_id: data.highest_bidder_id } : {}),
+          ...(data.highest_bidder_name ? { highest_bidder_name: data.highest_bidder_name } : {}),
+          bid_history: [row, ...(prev.bid_history || [])],
+        };
+      });
+      toast.info(`New bid: ${formatCAD(data.current_bid)}`);
+    });
+    socket.on("auction_ended", (data) => {
+      if (data.listing_id !== id) return;
+      toast.info("This auction has ended");
+      fetchListing(true);
+    });
+    return () => {
+      if (socket.connected) socket.emit("leave_auction", { auction_id: id });
+      socket.disconnect();
+    };
+  }, [id, fetchListing]);
+
+  // More from seller (API has no seller filter yet, so filter client-side)
+  const sellerId = listing?.seller_id;
+  useEffect(() => {
+    if (!sellerId) return;
+    axios.get(`${API}/listings?seller_id=${sellerId}&limit=12`)
+      .then((r) => setMore((r.data.listings || []).filter((l) => l.seller_id === sellerId && l._id !== id).slice(0, 4)))
+      .catch(() => setMore([]));
+  }, [sellerId, id]);
+
+  const requireAuth = useCallback(() => {
+    if (isAuthenticated) return true;
+    toast.info("Sign in to continue");
+    navigate("/login", { state: { from: location } });
+    return false;
+  }, [isAuthenticated, navigate, location]);
 
   const handleWatch = async () => {
-    if (!isAuthenticated) {
-      toast.error("Please login to watch items");
-      navigate("/login");
-      return;
-    }
+    if (!requireAuth()) return;
     try {
       const { data } = await axios.post(`${API}/listings/${id}/watch`);
       setIsWatching(data.watching);
+      setListing((p) => p && { ...p, watchers_count: Math.max(0, (p.watchers_count || 0) + (data.watching ? 1 : -1)) });
       toast.success(data.message);
-    } catch (error) {
-      toast.error(formatApiErrorDetail(error.response?.data?.detail));
-    }
+    } catch (e) { toast.error(formatApiErrorDetail(e.response?.data?.detail) || "Could not update watchlist"); }
   };
 
-  const handleBidSubmit = async () => {
-    if (!isAuthenticated) {
-      toast.error("Please login to bid");
-      navigate("/login");
-      return;
-    }
-
-    setBidding(true);
+  const endEarly = async () => {
+    setEnding(true);
     try {
-      const { data } = await axios.post(`${API}/listings/${id}/bid`, { max_bid: parseFloat(bidAmount) });
-      toast.success(data.message);
-      setShowBidConfirm(false);
-      
-      // Update bid amount for next bid
-      const newMinBid = data.current_bid + (listing?.bid_increment || 5);
-      setBidAmount(newMinBid.toFixed(2));
-      
-      // Refresh listing
-      fetchListing();
-    } catch (error) {
-      toast.error(formatApiErrorDetail(error.response?.data?.detail));
-    } finally {
-      setBidding(false);
-    }
+      await axios.post(`${API}/listings/${id}/end`);
+      toast.success("Listing ended");
+      setEndConfirm(false);
+      fetchListing(true);
+    } catch (e) { toast.error(formatApiErrorDetail(e.response?.data?.detail) || "Could not end listing"); setEndConfirm(false); }
+    finally { setEnding(false); }
   };
 
-  const handleBuyNow = async () => {
-    if (!isAuthenticated) {
-      toast.error("Please login to purchase");
-      navigate("/login");
-      return;
-    }
+  const bidderCount = useMemo(() => new Set((listing?.bid_history || []).map((b) => b.bidder_name)).size, [listing]);
 
-    setBidding(true);
-    try {
-      const { data } = await axios.post(`${API}/listings/${id}/buy-now`);
-      toast.success(data.message);
-      setShowBuyNowConfirm(false);
-      navigate("/dashboard");
-    } catch (error) {
-      toast.error(formatApiErrorDetail(error.response?.data?.detail));
-    } finally {
-      setBidding(false);
-    }
-  };
-
-  const handleSniperBid = async () => {
-    if (!isAuthenticated) {
-      toast.error("Please login");
-      return;
-    }
-
-    try {
-      await axios.post(`${API}/listings/${id}/sniper-bid`, {
-        max_bid: parseFloat(bidAmount),
-        minutes_before_end: sniperMinutes
-      });
-      toast.success(`Sniper bid scheduled for ${sniperMinutes} minutes before end`);
-      setShowSniperModal(false);
-    } catch (error) {
-      toast.error(formatApiErrorDetail(error.response?.data?.detail));
-    }
-  };
-
-  const handleReport = async (e) => {
-    e.preventDefault();
-    try {
-      await axios.post(`${API}/listings/${id}/report`, { reason: reportReason, description: reportDesc });
-      toast.success("Report submitted");
-      setShowReportModal(false);
-      setReportReason("");
-      setReportDesc("");
-    } catch (error) {
-      toast.error(formatApiErrorDetail(error.response?.data?.detail));
-    }
-  };
-
-  if (loading) {
+  if (loading) return <div className="min-h-screen bg-white"><Navbar /><Spinner fullPage /></div>;
+  if (notFound || error || !listing) {
     return (
-      <div className="min-h-screen flex flex-col">
-        <Navbar />
-        <div className="flex-1 flex items-center justify-center">
-          <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen bg-white"><Navbar />
+        <div className="mx-auto max-w-[640px] px-5 py-20">
+          <EmptyState title={notFound ? "We couldn't find that listing" : "Could not load this listing"}
+            description={notFound ? "It may have been removed." : "Check your connection and try again."}
+            action={notFound ? <Link to="/auctions" className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-white hover:text-white">Browse auctions</Link>
+              : <button type="button" onClick={() => fetchListing()} className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-white">Try again</button>} />
         </div>
       </div>
     );
   }
 
-  if (!listing) return null;
-
-  const minBid = listing.bid_count > 0 ? listing.current_bid + listing.bid_increment : listing.current_bid;
-  const isAuction = listing.listing_type !== "fixed_price";
-  const isActive = listing.status === "active";
-  const isSeller = user && listing.seller_id === user._id;
-  const sellerInfo = listing.seller_info || {};
+  const l = listing;
+  const isSeller = !!l.is_seller;
+  const active = l.status === "active";
+  const shipFree = Number(l.shipping_cost || 0) === 0;
+  const si = l.seller_info;
+  const details = [
+    ["Category", l.category], ["Subcategory", l.subcategory], ["Condition", COND[l.condition] || l.condition],
+    ["Format", l.listing_type === "fixed_price" ? "Buy It Now" : l.listing_type === "auction_bin" ? "Auction + Buy It Now" : "Auction"],
+    ["Starting bid", formatCAD(l.starting_bid)], l.listing_type !== "fixed_price" && ["Bid increment", formatCAD(l.bid_increment || 1)],
+    l.reserve_price && ["Reserve", l.reserve_met ? "Met" : "Not met"], ["Location", [l.city, "BC"].filter(Boolean).join(", ")],
+  ].filter((d) => d && d[1]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-muted">
+    <div className="min-h-screen bg-white text-ink" data-testid="auction-detail">
       <Navbar />
+      <main>
+        <div className="mx-auto max-w-[1280px] px-5 pt-6 text-[13px] text-ink-3 sm:px-8 sm:pt-7">
+          <Link to="/auctions" className="text-ink-3 hover:text-red">All auctions</Link>
+          {l.category && <> / <Link to={`/auctions?category=${encodeURIComponent(l.category)}`} className="text-ink-3 hover:text-red">{l.category}</Link></>}
+          {l.subcategory && <> / {l.subcategory}</>}
+        </div>
 
-      <div className="flex-1 py-6">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Breadcrumb */}
-          <div className="flex items-center gap-2 text-sm text-muted-foreground mb-4">
-            <Link to="/auctions" className="hover:text-primary">Auctions</Link>
-            <span>/</span>
-            <Link to={`/auctions?category=${listing.category}`} className="hover:text-primary">{listing.category}</Link>
-            {listing.subcategory && (
-              <>
-                <span>/</span>
-                <span>{listing.subcategory}</span>
-              </>
+        <div className="mx-auto flex max-w-[1280px] flex-wrap items-start gap-10 px-5 pb-14 pt-5 sm:px-8 lg:gap-12">
+          <div className="order-2 min-w-0 flex-[1_1_560px] lg:order-1">
+            <div className="hidden lg:block"><AuctionGallery images={l.images || []} title={l.title} /></div>
+
+            <section className="lg:mt-12">
+              <h2 className="mb-3.5 mt-0 font-display text-2xl font-bold tracking-[-0.02em]">About this item</h2>
+              <p className="m-0 max-w-[640px] whitespace-pre-line text-[17px] leading-[1.65] text-[#333]">{l.description}</p>
+              <dl className="m-0 mt-7 grid grid-cols-2 border-t border-line sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
+                {details.map(([k, v]) => (
+                  <div key={k} className="border-b border-line py-3.5 pr-3">
+                    <dt className="text-xs uppercase tracking-[0.08em] text-ink-3">{k}</dt>
+                    <dd className="m-0 mt-1 font-medium">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+
+            {l.listing_type !== "fixed_price" && (
+              <section className="mt-12">
+                <div className="flex items-baseline justify-between">
+                  <h2 className="mb-3.5 mt-0 font-display text-2xl font-bold tracking-[-0.02em]">Bid history</h2>
+                  <span className="text-sm text-ink-3">{l.bid_count} {l.bid_count === 1 ? "bid" : "bids"}{bidderCount ? ` · ${bidderCount} ${bidderCount === 1 ? "bidder" : "bidders"}` : ""}</span>
+                </div>
+                {(l.bid_history || []).length === 0 ? (
+                  <p className="m-0 rounded-xl bg-surface p-4 text-sm text-ink-2">No bids yet. Be the first.</p>
+                ) : (
+                  <table className="w-full border-collapse text-[15px]">
+                    <thead>
+                      <tr className="text-left text-xs uppercase tracking-[0.08em] text-ink-3">
+                        <th scope="col" className="border-b border-line py-2.5 font-medium">Bidder</th>
+                        <th scope="col" className="border-b border-line py-2.5 text-right font-medium">Amount</th>
+                        <th scope="col" className="border-b border-line py-2.5 text-right font-medium">When</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {l.bid_history.map((b, i) => (
+                        <tr key={`${b.created_at}-${i}`}>
+                          <td className="border-b border-[#f2f2f2] py-3.5">{b.bidder_name || "Bidder"}{b.is_auto_bid && <span className="ml-1.5 text-xs text-ink-3">auto</span>}{i === 0 && active && <span className="ml-1.5 text-xs font-semibold text-red-text">Leading</span>}</td>
+                          <td className="border-b border-[#f2f2f2] py-3.5 text-right font-mono font-semibold">{formatCAD(b.amount)}</td>
+                          <td className="border-b border-[#f2f2f2] py-3.5 text-right text-ink-3">{formatRelative(b.created_at)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                <p className="mb-0 mt-3.5 text-[13px] text-ink-3">Bidder names are masked. Proxy bids rise automatically up to each bidder's maximum.</p>
+              </section>
             )}
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Left: Images */}
-            <div className="lg:col-span-2">
-              <div className="bg-white border border-border">
-                {/* Main Image */}
-                <div className="relative aspect-[4/3] bg-muted">
-                  {listing.images?.length > 0 ? (
-                    <img
-                      src={listing.images[currentImageIndex]}
-                      alt={listing.title}
-                      className="w-full h-full object-contain"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <Gavel className="h-24 w-24 text-muted-foreground" />
-                    </div>
-                  )}
-
-                  {listing.images?.length > 1 && (
-                    <>
-                      <button
-                        onClick={() => setCurrentImageIndex((i) => (i > 0 ? i - 1 : listing.images.length - 1))}
-                        className="absolute left-2 top-1/2 -translate-y-1/2 w-10 h-10 bg-white/90 flex items-center justify-center hover:bg-white"
-                      >
-                        <CaretLeft className="h-6 w-6" />
-                      </button>
-                      <button
-                        onClick={() => setCurrentImageIndex((i) => (i < listing.images.length - 1 ? i + 1 : 0))}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 bg-white/90 flex items-center justify-center hover:bg-white"
-                      >
-                        <CaretRight className="h-6 w-6" />
-                      </button>
-                    </>
-                  )}
-
-                  {/* Badges */}
-                  <div className="absolute top-3 left-3 flex flex-col gap-1">
-                    {isAuction && isActive && (
-                      <span className="px-2 py-1 bg-primary text-white text-xs font-bold uppercase live-badge flex items-center gap-1">
-                        <span className="w-2 h-2 bg-white rounded-full animate-pulse" /> LIVE
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Views & Watchers */}
-                  <div className="absolute bottom-3 right-3 flex gap-2">
-                    <span className="flex items-center gap-1 px-2 py-1 bg-black/70 text-white text-xs">
-                      <Eye className="h-3 w-3" /> {listing.views_count || 0}
-                    </span>
-                    <span className="flex items-center gap-1 px-2 py-1 bg-black/70 text-white text-xs">
-                      <Heart className="h-3 w-3" /> {listing.watchers_count || 0}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Thumbnails */}
-                {listing.images?.length > 1 && (
-                  <div className="flex gap-2 p-3 overflow-x-auto">
-                    {listing.images.map((img, i) => (
-                      <button
-                        key={i}
-                        onClick={() => setCurrentImageIndex(i)}
-                        className={`w-16 h-16 flex-shrink-0 border-2 ${i === currentImageIndex ? 'border-primary' : 'border-transparent'}`}
-                      >
-                        <img src={img} alt="" className="w-full h-full object-cover" />
-                      </button>
-                    ))}
-                  </div>
+          <aside className="order-1 flex min-w-0 flex-[1_1_380px] flex-col gap-5 lg:order-2 lg:max-w-[460px]">
+            <div className="lg:hidden"><AuctionGallery images={l.images || []} title={l.title} /></div>
+            <div>
+              <div className="flex flex-wrap gap-2">
+                {l.condition && <span className="rounded-full bg-wash px-2.5 py-[5px] text-xs font-semibold">{COND[l.condition] || l.condition} condition</span>}
+                {l.reserve_price && l.listing_type !== "fixed_price" && (
+                  <span className={`rounded-full px-2.5 py-[5px] text-xs font-semibold ${l.reserve_met ? "bg-ok-bg text-ok-fg" : "bg-warn-bg text-warn-fg"}`}>{l.reserve_met ? "Reserve met" : "Reserve not met"}</span>
                 )}
               </div>
-
-              {/* Description */}
-              <div className="bg-white border border-border p-6 mt-4">
-                <h2 className="font-bold text-lg mb-4">Description</h2>
-                <p className="text-muted-foreground whitespace-pre-wrap">{listing.description}</p>
-                
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-6 border-t border-border">
-                  <div>
-                    <p className="text-xs text-muted-foreground uppercase">Condition</p>
-                    <p className="font-medium capitalize">{listing.condition?.replace('_', ' ')}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground uppercase">Location</p>
-                    <p className="font-medium">{listing.city}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground uppercase">Shipping</p>
-                    <p className="font-medium">{listing.shipping_cost === 0 ? 'Free' : formatCAD(listing.shipping_cost)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground uppercase">Ships From</p>
-                    <p className="font-medium">{listing.shipping_from}</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Bid History */}
-              {isAuction && listing.bid_history?.length > 0 && (
-                <div className="bg-white border border-border p-6 mt-4">
-                  <h2 className="font-bold text-lg mb-4">Bid History ({listing.bid_count} bids)</h2>
-                  <div className="max-h-64 overflow-y-auto">
-                    <table className="w-full text-sm">
-                      <thead className="border-b border-border">
-                        <tr className="text-left text-muted-foreground">
-                          <th className="pb-2">Bidder</th>
-                          <th className="pb-2 text-right">Amount</th>
-                          <th className="pb-2 text-right">Time</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {listing.bid_history.map((bid, i) => (
-                          <tr key={i} className="border-b border-border last:border-0">
-                            <td className="py-2">
-                              <span className="flex items-center gap-1">
-                                <User className="h-4 w-4 text-muted-foreground" />
-                                {bid.bidder_name}
-                                {bid.is_auto_bid && <span className="text-xs text-muted-foreground">(auto)</span>}
-                              </span>
-                            </td>
-                            <td className="py-2 text-right font-bold">{formatCAD(bid.amount)}</td>
-                            <td className="py-2 text-right text-muted-foreground text-xs">
-                              {new Date(bid.created_at).toLocaleString()}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
+              <h1 className="mb-0 mt-3.5 font-display text-[28px] font-extrabold leading-[1.1] tracking-[-0.03em] sm:text-[38px]">{l.title}</h1>
+              <p className="mb-0 mt-2.5 text-ink-2">{[l.city && `${l.city}, BC`, `${l.watchers_count || 0} watching`].filter(Boolean).join(" · ")}</p>
             </div>
 
-            {/* Right: Bidding Panel */}
-            <div className="lg:col-span-1">
-              <div className="bg-white border border-border p-6 sticky top-20">
-                {/* Title */}
-                <h1 className="font-heading text-xl font-bold mb-2">{listing.title}</h1>
-                
-                <div className="flex items-center gap-2 text-sm text-muted-foreground mb-4">
-                  <span className="px-2 py-0.5 bg-muted text-xs font-medium">{listing.category}</span>
-                  <span>•</span>
-                  <span className="capitalize">{listing.condition?.replace('_', ' ')}</span>
+            {isSeller ? (
+              <div className="rounded-[20px] border border-[#e6e6e6] p-5 sm:p-6">
+                <div className="text-[13px] text-ink-3">Your listing</div>
+                <div className="mt-0.5 font-mono text-[32px] font-semibold tracking-[-0.02em]">{formatCAD(l.current_bid || l.starting_bid)}</div>
+                <div className="mt-0.5 text-[13px] text-ink-2">{l.bid_count} {l.bid_count === 1 ? "bid" : "bids"}{active && l.end_time ? ` · ends ${formatDate(l.end_time, { time: true })}` : ` · ${l.status}`}</div>
+                <div className="mt-5 flex flex-wrap gap-2.5">
+                  <Link to={`/listings/${l._id}/edit`} className="flex h-[46px] flex-[1_1_140px] items-center justify-center gap-2 rounded-xl border border-line-strong font-semibold text-ink hover:bg-wash hover:text-ink"><Pencil size={16} aria-hidden="true" />Edit listing</Link>
+                  {active && l.bid_count === 0 && <button type="button" onClick={() => setEndConfirm(true)} className="h-[46px] flex-[1_1_140px] rounded-xl bg-ink font-semibold text-white hover:bg-ink/85">End listing early</button>}
                 </div>
-
-                {/* Price/Bid Section */}
-                {isActive ? (
-                  <>
-                    {isAuction ? (
-                      <div className="mb-4">
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-sm text-muted-foreground">Current Bid</span>
-                          <span className="text-sm text-muted-foreground">{listing.bid_count} bids</span>
-                        </div>
-                        <p className="text-3xl font-bold bid-amount">{formatCAD(listing.current_bid)}</p>
-                        
-                        {/* Reserve indicator */}
-                        {listing.reserve_price && (
-                          <p className={`text-sm mt-1 ${listing.reserve_met ? 'text-green-600' : 'text-yellow-600'}`}>
-                            {listing.reserve_met ? '✓ Reserve met' : '⚠ Reserve not met'}
-                          </p>
-                        )}
-
-                        {/* Time Left */}
-                        <div className="mt-4 p-3 bg-muted">
-                          <p className="text-xs text-muted-foreground uppercase mb-1">Time Left</p>
-                          <CountdownTimer endTime={listing.end_time} large />
-                        </div>
-
-                        {/* Bidding Form */}
-                        {!isSeller && (
-                          <div className="mt-4">
-                            <label className="block text-sm font-medium mb-2">
-                              Your Maximum Bid (Min: {formatCAD(minBid)})
-                            </label>
-                            <p className="text-xs text-muted-foreground mb-2">
-                              We'll bid for you up to this amount
-                            </p>
-                            <div className="flex gap-2">
-                              <div className="flex-1 relative">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-                                <input
-                                  type="number"
-                                  value={bidAmount}
-                                  onChange={(e) => setBidAmount(e.target.value)}
-                                  min={minBid}
-                                  step={listing.bid_increment}
-                                  className="w-full pl-8 pr-4 py-3 border border-input focus:border-primary outline-none font-bold text-lg"
-                                  data-testid="bid-input"
-                                />
-                              </div>
-                            </div>
-                            <button
-                              onClick={() => setShowBidConfirm(true)}
-                              disabled={parseFloat(bidAmount) < minBid}
-                              className="w-full mt-3 py-3 bg-primary text-white font-bold hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                              data-testid="place-bid-btn"
-                            >
-                              <Gavel className="h-5 w-5" />
-                              Place Bid
-                            </button>
-
-                            {/* Sniper Bid */}
-                            <button
-                              onClick={() => setShowSniperModal(true)}
-                              className="w-full mt-2 py-2 border border-border text-sm font-medium hover:border-primary flex items-center justify-center gap-2"
-                            >
-                              <Timer className="h-4 w-4" />
-                              Set Sniper Bid
-                            </button>
-                          </div>
-                        )}
-
-                        {/* Buy It Now */}
-                        {listing.buy_it_now_price && !isSeller && (
-                          <div className="mt-4 pt-4 border-t border-border">
-                            <div className="flex items-center justify-between mb-2">
-                              <span className="text-sm font-medium">Buy It Now</span>
-                              <span className="font-bold text-lg">{formatCAD(listing.buy_it_now_price)}</span>
-                            </div>
-                            <button
-                              onClick={() => setShowBuyNowConfirm(true)}
-                              className="w-full py-3 bg-green-600 text-white font-bold hover:bg-green-700 flex items-center justify-center gap-2"
-                              data-testid="buy-now-btn"
-                            >
-                              <Lightning className="h-5 w-5" />
-                              Buy It Now
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      /* Fixed Price */
-                      <div className="mb-4">
-                        <p className="text-sm text-muted-foreground mb-1">Price</p>
-                        <p className="text-3xl font-bold">{formatCAD(listing.buy_it_now_price)}</p>
-                        
-                        {!isSeller && (
-                          <button
-                            onClick={() => setShowBuyNowConfirm(true)}
-                            className="w-full mt-4 py-3 bg-primary text-white font-bold hover:bg-primary/90 flex items-center justify-center gap-2"
-                          >
-                            <Tag className="h-5 w-5" />
-                            Buy Now
-                          </button>
-                        )}
-                      </div>
-                    )}
-
-                    {isSeller && (
-                      <div className="p-4 bg-muted text-center text-sm text-muted-foreground">
-                        This is your listing
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="text-center py-6">
-                    <CheckCircle className="h-12 w-12 text-green-600 mx-auto mb-3" />
-                    <p className="font-bold text-lg mb-2">
-                      {listing.status === "sold" ? "Sold!" : "Auction Ended"}
-                    </p>
-                    {listing.sold_price && (
-                      <p className="text-muted-foreground">
-                        Final price: <span className="font-bold">{formatCAD(listing.sold_price)}</span>
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {/* Watch Button */}
-                <button
-                  onClick={handleWatch}
-                  className={`w-full mt-4 py-2 border flex items-center justify-center gap-2 font-medium ${
-                    isWatching ? 'border-primary text-primary bg-primary/5' : 'border-border hover:border-primary'
-                  }`}
-                  data-testid="watch-btn"
-                >
-                  {isWatching ? (
-                    <>
-                      <HeartStraight className="h-5 w-5" weight="fill" />
-                      Watching
-                    </>
-                  ) : (
-                    <>
-                      <Heart className="h-5 w-5" />
-                      Add to Watchlist
-                    </>
-                  )}
-                </button>
-
-                {/* Seller Info */}
-                <div className="mt-6 pt-6 border-t border-border">
-                  <h3 className="font-bold mb-3">Seller</h3>
-                  <Link
-                    to={`/users/${listing.seller_id}`}
-                    className="flex items-center gap-3 p-3 bg-muted hover:bg-muted/80 transition-colors"
-                  >
-                    <div className="w-12 h-12 bg-secondary text-white flex items-center justify-center font-bold text-lg">
-                      {sellerInfo.full_name?.charAt(0) || 'S'}
-                    </div>
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium">{sellerInfo.full_name || listing.seller_name}</span>
-                        {(listing.seller_verified || sellerInfo.verification_badge) && (
-                          <ShieldCheck className="h-4 w-4 text-primary" weight="fill" />
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 text-sm">
-                        <Star className="h-4 w-4 text-yellow-500" weight="fill" />
-                        <span>{sellerInfo.seller_rating?.toFixed(1) || '5.0'}</span>
-                        <span className="text-muted-foreground">
-                          ({sellerInfo.total_ratings || 0} ratings)
-                        </span>
-                        <span className="text-green-600">
-                          {sellerInfo.positive_percentage?.toFixed(0) || 100}%
-                        </span>
-                      </div>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        <MapPin className="h-3 w-3 inline" /> {sellerInfo.city || listing.seller_city}
-                      </p>
-                    </div>
-                  </Link>
-                </div>
-
-                {/* Shipping */}
-                <div className="mt-4 p-3 bg-muted">
-                  <div className="flex items-center gap-2 mb-2">
-                    <Package className="h-5 w-5 text-muted-foreground" />
-                    <span className="font-medium">Shipping</span>
-                  </div>
-                  <p className="text-sm">
-                    {listing.shipping_cost === 0 ? (
-                      <span className="text-green-600 font-medium">Free Shipping</span>
-                    ) : (
-                      <span>{formatCAD(listing.shipping_cost)} shipping</span>
-                    )}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-1">Ships from {listing.shipping_from}</p>
-                </div>
-
-                {/* Report */}
-                <button
-                  onClick={() => setShowReportModal(true)}
-                  className="w-full mt-4 text-sm text-muted-foreground hover:text-destructive flex items-center justify-center gap-1"
-                >
-                  <Flag className="h-4 w-4" />
-                  Report this listing
-                </button>
+                {active && l.bid_count > 0 && <p className="mb-0 mt-3 text-[13px] text-ink-3">Listings with bids can't be ended early.</p>}
               </div>
-            </div>
-          </div>
+            ) : (
+              <AuctionBidPanel listing={l} isWatching={isWatching} onWatch={handleWatch} onChanged={() => fetchListing(true)} requireAuth={requireAuth} />
+            )}
 
-          {/* Related Items */}
-          {listing.related_items?.length > 0 && (
-            <div className="mt-8">
-              <h2 className="font-heading text-xl font-bold mb-4">Similar Items</h2>
-              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
-                {listing.related_items.map((item) => (
-                  <Link
-                    key={item._id}
-                    to={`/auctions/${item._id}`}
-                    className="bg-white border border-border overflow-hidden hover:shadow-md transition-all"
-                  >
-                    <div className="aspect-square bg-muted">
-                      {item.images?.[0] ? (
-                        <img src={item.images[0]} alt="" className="w-full h-full object-cover" />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <Gavel className="h-8 w-8 text-muted-foreground" />
-                        </div>
-                      )}
-                    </div>
-                    <div className="p-2">
-                      <p className="text-sm font-medium line-clamp-1">{item.title}</p>
-                      <p className="font-bold text-sm">{formatCAD(item.current_bid)}</p>
+            <div className="flex flex-col gap-3.5 rounded-[20px] border border-[#e6e6e6] px-5 py-5 text-[15px] sm:px-6">
+              <div className="flex items-start gap-3.5"><Truck size={22} strokeWidth={1.6} className="mt-px shrink-0" aria-hidden="true" />
+                <div><strong>{shipFree ? "Free shipping within BC" : `Shipping ${formatCAD(l.shipping_cost)}`}</strong><div className="mt-0.5 text-sm text-ink-3">Ships from {l.shipping_from || "British Columbia"}</div></div></div>
+              <div className="flex items-start gap-3.5"><MapPin size={22} strokeWidth={1.6} className="mt-px shrink-0" aria-hidden="true" />
+                <div><strong>Local pickup{l.city ? ` in ${l.city}` : ""}</strong><div className="mt-0.5 text-sm text-ink-3">Arrange a time with the seller after the sale. BidCa does not process payments.</div></div></div>
+            </div>
+
+            <Link to={`/users/${l.seller_id}`} className="flex items-center gap-4 rounded-[20px] border border-[#e6e6e6] px-5 py-5 text-ink hover:text-ink sm:px-6">
+              <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-ink font-display text-lg font-bold text-white">{initials(l.seller_name || si?.full_name)}</span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 font-semibold">{l.seller_name || si?.full_name}{(si?.verification_badge || l.seller_verified) && <BadgeCheck size={16} className="text-ok-fg" aria-label="ID verified" />}</div>
+                <div className="mt-0.5 text-sm text-ink-3">{[si?.city || l.seller_city, si?.member_since && `Member since ${formatDate(si.member_since)}`, si && (si.total_ratings > 0 ? `${si.positive_percentage}% positive (${si.total_ratings})` : "No ratings yet")].filter(Boolean).join(" · ")}</div>
+              </div>
+              <span className="whitespace-nowrap text-sm font-semibold">Profile →</span>
+            </Link>
+            {!isSeller && <button type="button" onClick={() => requireAuth() && setReport(true)} className="self-start text-[13px] text-ink-3 underline hover:text-ink">Report this listing</button>}
+          </aside>
+        </div>
+
+        {more.length > 0 && (
+          <section className="border-t border-[#efefed] bg-surface">
+            <div className="mx-auto max-w-[1280px] px-5 pb-16 pt-12 sm:px-8">
+              <h2 className="mb-6 mt-0 font-display text-2xl font-bold tracking-[-0.02em]">More from {l.seller_name || "this seller"}</h2>
+              <div className="grid gap-6 sm:grid-cols-[repeat(auto-fill,minmax(280px,1fr))]">
+                {more.map((m) => (
+                  <Link key={m._id} to={`/auctions/${m._id}`} className="flex items-center gap-4 rounded-2xl bg-white p-3 text-ink hover:text-ink">
+                    <div className="h-24 w-24 shrink-0 overflow-hidden rounded-[10px] bg-wash">{m.images?.[0] && <img src={m.images[0]} alt="" className="h-full w-full object-cover" loading="lazy" />}</div>
+                    <div className="min-w-0">
+                      <div className="line-clamp-2 font-semibold leading-[1.35]">{m.title}</div>
+                      <div className="mt-2 font-mono font-semibold">{formatCAD(m.current_bid || m.starting_bid)} <span className="font-sans text-[13px] font-normal text-ink-3">· {m.bid_count} {m.bid_count === 1 ? "bid" : "bids"}</span></div>
                     </div>
                   </Link>
                 ))}
               </div>
             </div>
-          )}
-        </div>
-      </div>
-
-      {/* Bid Confirmation Modal */}
-      {showBidConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div className="bg-white border border-border p-6 max-w-md w-full" data-testid="bid-confirm-modal">
-            <h3 className="font-heading text-xl font-bold mb-4">Confirm Your Bid</h3>
-            <div className="bg-yellow-50 border border-yellow-200 p-3 mb-4 text-sm">
-              <Warning className="h-5 w-5 text-yellow-600 inline mr-2" />
-              <strong>Bids are binding.</strong> You agree to pay this amount if you win.
-            </div>
-            <div className="space-y-2 mb-4">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Your Maximum Bid</span>
-                <span className="font-bold text-xl">{formatCAD(parseFloat(bidAmount))}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Current Bid</span>
-                <span>{formatCAD(listing.current_bid)}</span>
-              </div>
-            </div>
-            <p className="text-sm text-muted-foreground mb-4">
-              We'll automatically bid for you up to your maximum. You'll only pay what's needed to win.
-            </p>
-            <div className="flex gap-3">
-              <button
-                onClick={() => setShowBidConfirm(false)}
-                className="flex-1 py-3 border border-border font-medium hover:bg-muted"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleBidSubmit}
-                disabled={bidding}
-                className="flex-1 py-3 bg-primary text-white font-bold hover:bg-primary/90 disabled:opacity-50"
-                data-testid="confirm-bid-btn"
-              >
-                {bidding ? "Placing..." : "Confirm Bid"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Buy Now Confirmation Modal */}
-      {showBuyNowConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div className="bg-white border border-border p-6 max-w-md w-full">
-            <h3 className="font-heading text-xl font-bold mb-4">Confirm Purchase</h3>
-            <div className="space-y-2 mb-4">
-              <p className="font-medium">{listing.title}</p>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Price</span>
-                <span className="font-bold text-xl">{formatCAD(listing.buy_it_now_price)}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Shipping</span>
-                <span>{listing.shipping_cost === 0 ? 'Free' : formatCAD(listing.shipping_cost)}</span>
-              </div>
-              <div className="flex justify-between pt-2 border-t border-border">
-                <span className="font-medium">Total</span>
-                <span className="font-bold text-xl">{formatCAD(listing.buy_it_now_price + listing.shipping_cost)}</span>
-              </div>
-            </div>
-            <p className="text-sm text-muted-foreground mb-4">
-              This will end the auction immediately and you'll be the winner.
-            </p>
-            <div className="flex gap-3">
-              <button
-                onClick={() => setShowBuyNowConfirm(false)}
-                className="flex-1 py-3 border border-border font-medium hover:bg-muted"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleBuyNow}
-                disabled={bidding}
-                className="flex-1 py-3 bg-green-600 text-white font-bold hover:bg-green-700 disabled:opacity-50"
-              >
-                {bidding ? "Processing..." : "Confirm Purchase"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Sniper Bid Modal */}
-      {showSniperModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div className="bg-white border border-border p-6 max-w-md w-full">
-            <h3 className="font-heading text-xl font-bold mb-4">Schedule Sniper Bid</h3>
-            <p className="text-sm text-muted-foreground mb-4">
-              Your bid will be automatically placed just before the auction ends.
-            </p>
-            <div className="space-y-4 mb-4">
-              <div>
-                <label className="block text-sm font-medium mb-2">Maximum Bid</label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-                  <input
-                    type="number"
-                    value={bidAmount}
-                    onChange={(e) => setBidAmount(e.target.value)}
-                    className="w-full pl-8 pr-4 py-2 border border-input outline-none focus:border-primary"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-2">Place bid at</label>
-                <select
-                  value={sniperMinutes}
-                  onChange={(e) => setSniperMinutes(parseInt(e.target.value))}
-                  className="w-full py-2 px-3 border border-input outline-none focus:border-primary"
-                >
-                  <option value={1}>1 minute before end</option>
-                  <option value={2}>2 minutes before end</option>
-                  <option value={3}>3 minutes before end</option>
-                  <option value={5}>5 minutes before end</option>
-                  <option value={10}>10 minutes before end</option>
-                </select>
-              </div>
-            </div>
-            <div className="flex gap-3">
-              <button
-                onClick={() => setShowSniperModal(false)}
-                className="flex-1 py-3 border border-border font-medium hover:bg-muted"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSniperBid}
-                className="flex-1 py-3 bg-secondary text-white font-bold hover:bg-secondary/90"
-              >
-                Schedule Sniper Bid
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Report Modal */}
-      {showReportModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div className="bg-white border border-border p-6 max-w-md w-full">
-            <h3 className="font-heading text-xl font-bold mb-4">Report Listing</h3>
-            <form onSubmit={handleReport}>
-              <div className="mb-4">
-                <label className="block text-sm font-medium mb-2">Reason</label>
-                <select
-                  value={reportReason}
-                  onChange={(e) => setReportReason(e.target.value)}
-                  required
-                  className="w-full py-2 px-3 border border-input outline-none focus:border-primary"
-                >
-                  <option value="">Select a reason</option>
-                  <option value="fraud">Suspected Fraud</option>
-                  <option value="prohibited">Prohibited Item</option>
-                  <option value="misleading">Misleading Description</option>
-                  <option value="counterfeit">Counterfeit Item</option>
-                  <option value="other">Other</option>
-                </select>
-              </div>
-              <div className="mb-4">
-                <label className="block text-sm font-medium mb-2">Details</label>
-                <textarea
-                  value={reportDesc}
-                  onChange={(e) => setReportDesc(e.target.value)}
-                  required
-                  rows={3}
-                  className="w-full px-3 py-2 border border-input outline-none focus:border-primary resize-none"
-                  placeholder="Please provide details..."
-                />
-              </div>
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowReportModal(false)}
-                  className="flex-1 py-3 border border-border font-medium hover:bg-muted"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-3 bg-destructive text-white font-bold hover:bg-destructive/90"
-                >
-                  Submit Report
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
+          </section>
+        )}
+      </main>
       <Footer />
+
+      <ReportDialog open={report} onOpenChange={setReport} listingId={l._id} />
+      <ConfirmDialog open={endConfirm} onOpenChange={setEndConfirm} title="End this listing early?" description="The listing closes now as unsold. You can relist it later." confirmLabel="End listing" danger onConfirm={endEarly} busy={ending} />
     </div>
   );
 }

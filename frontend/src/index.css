@@ -1,5 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
-@import url('https://api.fontshare.com/v2/css?f[]=clash-display@400,500,600,700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -7,41 +6,41 @@
 
 body {
     margin: 0;
-    font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
 }
 
 h1, h2, h3, h4, h5, h6 {
-    font-family: 'Clash Display', sans-serif;
+    font-family: 'Inter Tight', Inter, sans-serif;
 }
 
 code {
-    font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New", monospace;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
 }
 
 @layer base {
     :root {
-        --background: 0 0% 98%;
-        --foreground: 0 0% 10%;
+        --background: 0 0% 100%;
+        --foreground: 0 0% 6.7%;
         --card: 0 0% 100%;
-        --card-foreground: 0 0% 10%;
+        --card-foreground: 0 0% 6.7%;
         --popover: 0 0% 100%;
-        --popover-foreground: 0 0% 10%;
+        --popover-foreground: 0 0% 6.7%;
         --primary: 358 79% 50%;
         --primary-foreground: 0 0% 100%;
-        --secondary: 0 0% 10%;
+        --secondary: 0 0% 6.7%;
         --secondary-foreground: 0 0% 100%;
-        --muted: 0 0% 95%;
-        --muted-foreground: 0 0% 50%;
-        --accent: 0 0% 95%;
-        --accent-foreground: 0 0% 10%;
-        --destructive: 0 84.2% 60.2%;
-        --destructive-foreground: 0 0% 98%;
-        --border: 0 0% 90%;
-        --input: 0 0% 90%;
-        --ring: 358 79% 50%;
-        --radius: 0rem;
+        --muted: 60 7% 95%;
+        --muted-foreground: 0 0% 42%;
+        --accent: 60 7% 95%;
+        --accent-foreground: 0 0% 6.7%;
+        --destructive: 358 82% 44%;
+        --destructive-foreground: 0 0% 100%;
+        --border: 0 0% 92.5%;
+        --input: 0 0% 85%;
+        --ring: 0 0% 6.7%;
+        --radius: 0.625rem;
         --chart-1: 358 79% 50%;
         --chart-2: 0 0% 30%;
         --chart-3: 0 0% 50%;
@@ -59,14 +58,19 @@ code {
     }
 }
 
-/* Swiss Design Typography */
+/* Typography helpers */
 .font-heading {
-    font-family: 'Clash Display', sans-serif;
+    font-family: 'Inter Tight', Inter, sans-serif;
 }
 
+/* Mono numerals (prices, timers). Use `tabular` alone to keep the current font. */
 .font-mono-nums {
     font-variant-numeric: tabular-nums;
-    font-family: 'IBM Plex Mono', monospace;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.tabular {
+    font-variant-numeric: tabular-nums;
 }
 
 /* Custom scrollbar */
@@ -76,16 +80,20 @@ code {
 }
 
 ::-webkit-scrollbar-track {
-    background: hsl(var(--muted));
+    background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-    background: hsl(var(--muted-foreground));
+    background: #d9d9d9;
+    border-radius: 8px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--foreground));
+    background: #bdbdbd;
 }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
 
 /* Auction countdown pulse animation */
 @keyframes bid-pulse {
