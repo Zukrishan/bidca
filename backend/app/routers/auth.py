@@ -8,8 +8,6 @@ import secrets
 import time
 import os
 import jwt
-import cloudinary
-import cloudinary.utils
 
 from app.config import logger, JWT_ALGORITHM, get_jwt_secret
 from app.pg import get_session

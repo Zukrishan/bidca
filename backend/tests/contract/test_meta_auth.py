@@ -264,20 +264,7 @@ def test_user_profile_404(anon):
     assert anon.get("/api/users/" + "0" * 24 + "/profile").status_code == 404
 
 
-# ---------------- cloudinary signature ----------------
+# ---------------- cloudinary removed ----------------
 
-def test_cloudinary_signature_requires_auth(anon):
-    assert anon.get("/api/cloudinary/signature").status_code == 401
-
-
-def test_cloudinary_signature_shape(buyer1):
-    r = buyer1.get("/api/cloudinary/signature")
-    if r.status_code == 500:
-        # Environment-dependent: CLOUDINARY_API_SECRET unset makes api_sign_request raise.
-        pytest.xfail("BUG(env): /cloudinary/signature returns 500 when CLOUDINARY_* env vars are unset")
-    assert r.status_code == 200
-    d = r.json()
-    assert set(d) == {"signature", "timestamp", "cloud_name", "api_key", "folder", "resource_type"}
-    assert d["folder"] == "bidca_uploads" and d["resource_type"] == "image"
-    r = buyer1.get("/api/cloudinary/signature", params={"resource_type": "video", "folder": "x"})
-    assert r.json()["resource_type"] == "video" and r.json()["folder"] == "x"
+def test_cloudinary_signature_removed(buyer1):
+    assert buyer1.get("/api/cloudinary/signature").status_code == 404

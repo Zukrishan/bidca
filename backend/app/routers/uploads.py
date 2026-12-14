@@ -9,9 +9,6 @@ import secrets
 import time
 import os
 import jwt
-import cloudinary
-import cloudinary.utils
-import cloudinary.uploader
 
 from app.config import logger, JWT_ALGORITHM, get_jwt_secret, UPLOAD_DIR
 from sqlalchemy import select, or_
@@ -25,28 +22,9 @@ from app.realtime import sio, broadcast_bid_update, broadcast_auction_end, send_
 
 router = APIRouter()
 
-# Cloudinary signature
-@router.get("/cloudinary/signature")
-async def get_cloudinary_signature(
-    resource_type: str = Query("image", enum=["image", "video"]),
-    folder: str = "bidca_uploads",
-    user: dict = Depends(get_current_user)
-):
-    timestamp = int(time.time())
-    params = {"timestamp": timestamp, "folder": folder, "resource_type": resource_type}
-    signature = cloudinary.utils.api_sign_request(params, os.getenv("CLOUDINARY_API_SECRET"))
-    return {
-        "signature": signature,
-        "timestamp": timestamp,
-        "cloud_name": os.getenv("CLOUDINARY_CLOUD_NAME"),
-        "api_key": os.getenv("CLOUDINARY_API_KEY"),
-        "folder": folder,
-        "resource_type": resource_type
-    }
-
 # Image uploads
 # Listing photos are public; verification documents (ID, selfie) are private and admin-only.
-# Uses Cloudinary when real credentials are configured, otherwise stores files on local disk.
+# Files are stored on the server's disk under UPLOAD_DIR.
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 IMAGE_SIGNATURES = {
     b"\xff\xd8\xff": "jpg",
@@ -63,10 +41,6 @@ def detect_image_ext(data: bytes) -> Optional[str]:
         return "webp"
     return None
 
-def cloudinary_enabled() -> bool:
-    name = os.getenv("CLOUDINARY_CLOUD_NAME", "")
-    return bool(name and os.getenv("CLOUDINARY_API_KEY") and os.getenv("CLOUDINARY_API_SECRET") and not name.startswith("mock"))
-
 @router.post("/uploads")
 async def upload_image(
     file: UploadFile = File(...),
@@ -81,15 +55,6 @@ async def upload_image(
         raise HTTPException(status_code=400, detail="Only JPG, PNG, WEBP or GIF images are allowed")
 
     name = f"{uuid.uuid4().hex}.{ext}"
-
-    if kind == "listing" and cloudinary_enabled():
-        try:
-            result = await asyncio.to_thread(
-                cloudinary.uploader.upload, data, folder="bidca/listings", resource_type="image"
-            )
-            return {"url": result["secure_url"]}
-        except Exception as e:
-            logger.error(f"Cloudinary upload failed, falling back to local storage: {e}")
 
     sub = "public/listings" if kind == "listing" else "private/verification"
     target_dir = UPLOAD_DIR / sub

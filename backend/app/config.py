@@ -4,19 +4,10 @@ load_dotenv()
 import os
 import logging
 from pathlib import Path
-import cloudinary
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger("server")
-
-# Cloudinary configuration (MOCK)
-cloudinary.config(
-    cloud_name=os.getenv("CLOUDINARY_CLOUD_NAME", "mock_cloud_name"),
-    api_key=os.getenv("CLOUDINARY_API_KEY", "mock_api_key"),
-    api_secret=os.getenv("CLOUDINARY_API_SECRET", "mock_api_secret"),
-    secure=True
-)
 
 # JWT Configuration
 JWT_ALGORITHM = "HS256"
