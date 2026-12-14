@@ -207,7 +207,6 @@ def test_browse_invalid_params_422(anon):
     assert anon.get("/api/listings", params={"page": "x"}).status_code == 422
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: GET /listings?limit=0 divides by zero (ZeroDivisionError) -> 500")
 def test_browse_limit_zero_not_500(anon):
     assert anon.get("/api/listings", params={"limit": 0}).status_code < 500
 

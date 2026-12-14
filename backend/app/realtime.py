@@ -3,7 +3,6 @@ from typing import Optional
 from datetime import datetime, timezone
 
 from app.config import logger
-from app.db import db
 from app.pg import session_scope
 from app.models import Notification
 

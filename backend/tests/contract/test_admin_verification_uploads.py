@@ -173,7 +173,6 @@ def test_admin_update_user_errors(admin, buyer1):
     assert admin.put(f"/api/admin/users/{ZERO}", json={"is_banned": True}).status_code == 404
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: admin PUT/DELETE with a malformed id -> 500 (uncaught bson InvalidId)")
 def test_admin_malformed_ids_not_500(admin):
     codes = [admin.put("/api/admin/listings/notanid", json={"status": "active"}).status_code,
              admin.delete("/api/admin/listings/notanid").status_code,
@@ -239,8 +238,6 @@ def test_verification_validation_and_auth(anon, buyer1, admin):
     assert admin.put(f"/api/admin/verifications/{ZERO}", params={"status": "approved"}).status_code == 404
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: GET /verification/status 500s once a submission exists (raw Mongo "
-                                       "ObjectId _id in the returned 'submission' is not JSON serializable)")
 def test_verification_status_with_submission():
     u = register_user("vstatus")
     u.post("/api/verification/submit", json={"government_id_url": "a", "selfie_url": "b"})

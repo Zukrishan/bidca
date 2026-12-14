@@ -39,8 +39,6 @@ def test_watch_requires_auth(shared_listing, anon):
     assert anon.get("/api/users/me/watchlist").status_code == 401
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: POST /listings/{bad id}/watch -> 500 (uncaught bson InvalidId, after "
-                                       "inserting the watchlist row)")
 def test_watch_invalid_id_not_500(buyer1):
     assert buyer1.post("/api/listings/notanid/watch").status_code < 500
 
@@ -92,7 +90,6 @@ def test_saved_search_validation_and_auth(anon, buyer1):
     assert buyer1.delete("/api/saved-searches/" + "0" * 24).status_code == 200  # nonexistent: still 200
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: DELETE /saved-searches/{bad id} -> 500 (uncaught bson InvalidId)")
 def test_saved_search_delete_invalid_id_not_500(buyer1):
     assert buyer1.delete("/api/saved-searches/notanid").status_code < 500
 

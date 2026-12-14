@@ -1,7 +1,6 @@
 from fastapi import APIRouter, HTTPException, Request, Response, Depends, Query, BackgroundTasks
 from typing import List, Optional, Literal
 from datetime import datetime, timezone, timedelta
-from bson import ObjectId
 import asyncio
 import math
 import uuid
@@ -13,7 +12,6 @@ import cloudinary
 import cloudinary.utils
 
 from app.config import logger, JWT_ALGORITHM, get_jwt_secret
-from app.db import db
 from app.pg import get_session
 from app.models import User, LoginAttempt, Listing
 from app.serialize import to_dict

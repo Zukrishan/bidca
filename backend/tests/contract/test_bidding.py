@@ -257,7 +257,6 @@ def test_notifications_empty_for_new_user(fresh_user):
     assert fresh_user.get("/api/notifications").json() == {"notifications": [], "unread_count": 0}
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: PUT /notifications/{bad id}/read -> 500 (uncaught bson InvalidId)")
 def test_notification_read_invalid_id_not_500(buyer1):
     assert buyer1.put("/api/notifications/notanid/read").status_code < 500
 
@@ -325,8 +324,6 @@ def test_buy_it_now_updates_buyer_stats(seller, admin):
     assert me["total_purchases"] == 1 and me["auctions_won"] == 1
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: buy-now updates seller stats with _id=<str seller_id> (users._id is ObjectId), "
-                                       "so total_sales/total_sales_amount never change")
 def test_buy_it_now_updates_seller_stats(seller, admin):
     b = register_user("binstats2")
     lst = active_listing(seller, admin, starting_bid=10, buy_it_now_price=60)

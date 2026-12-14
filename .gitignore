@@ -84,3 +84,6 @@ android-sdk/frontend/node_modules/.cache/default-development/0.pack
 # Environment files
 *.env
 *.env.*
+
+# Local upload storage
+backend/uploads/
