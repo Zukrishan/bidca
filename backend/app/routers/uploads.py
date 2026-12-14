@@ -2,7 +2,6 @@ from fastapi import APIRouter, HTTPException, Request, Response, Depends, Query,
 from fastapi.responses import FileResponse
 from typing import List, Optional, Literal
 from datetime import datetime, timezone, timedelta
-from bson import ObjectId
 import asyncio
 import math
 import uuid
@@ -15,7 +14,9 @@ import cloudinary.utils
 import cloudinary.uploader
 
 from app.config import logger, JWT_ALGORITHM, get_jwt_secret, UPLOAD_DIR
-from app.db import db
+from sqlalchemy import select, or_
+from app.pg import session_scope
+from app.models import Verification
 from app.security import hash_password, verify_password, create_access_token, create_refresh_token
 from app.deps import get_current_user, get_optional_user, require_admin
 from app.constants import *
@@ -106,10 +107,13 @@ async def get_private_upload(name: str, request: Request):
         raise HTTPException(status_code=404, detail="Not found")
     url = f"/api/uploads/private/{name}"
     if user.get("role") != "admin":
-        owns = await db.verifications.find_one({
-            "user_id": {"$in": [user["_id"], ObjectId(user["_id"]) if ObjectId.is_valid(user["_id"]) else user["_id"]]},
-            "$or": [{"government_id_url": url}, {"selfie_url": url}],
-        })
+        async with session_scope() as session:
+            owns = (await session.execute(
+                select(Verification.id).where(
+                    Verification.user_id == user["_id"],
+                    or_(Verification.government_id_url == url, Verification.selfie_url == url),
+                ).limit(1)
+            )).first()
         if not owns:
             raise HTTPException(status_code=403, detail="Not allowed")
     path = UPLOAD_DIR / "private" / "verification" / name
