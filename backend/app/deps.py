@@ -1,11 +1,12 @@
 from fastapi import HTTPException, Request
 from typing import Optional
 from datetime import datetime, timezone, timedelta
-from bson import ObjectId
 import jwt
 
 from app.config import JWT_ALGORITHM, get_jwt_secret
-from app.db import db
+from app.pg import session_scope
+from app.models import User
+from app.serialize import to_dict
 
 # Auth helper
 async def get_current_user(request: Request) -> dict:
@@ -20,12 +21,11 @@ async def get_current_user(request: Request) -> dict:
         payload = jwt.decode(token, get_jwt_secret(), algorithms=[JWT_ALGORITHM])
         if payload.get("type") != "access":
             raise HTTPException(status_code=401, detail="Invalid token type")
-        user = await db.users.find_one({"_id": ObjectId(payload["sub"])})
-        if not user:
-            raise HTTPException(status_code=401, detail="User not found")
-        user["_id"] = str(user["_id"])
-        user.pop("password_hash", None)
-        return user
+        async with session_scope() as session:
+            row = await session.get(User, str(payload["sub"]))
+            if not row:
+                raise HTTPException(status_code=401, detail="User not found")
+            return to_dict(row, exclude=("password_hash",))
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Token expired")
     except jwt.InvalidTokenError:
