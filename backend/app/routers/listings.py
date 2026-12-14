@@ -10,8 +10,8 @@ from app.pg import get_session
 from app.models import Listing, Bid, Watchlist, User, Report
 from app.serialize import to_dict, to_dicts
 from app.deps import get_current_user, get_optional_user
-from app.constants import calculate_positive_percentage, get_bid_increment
-from app.schemas import AuctionCreate, ReportCreate
+from app.constants import calculate_positive_percentage, get_bid_increment, CATEGORIES
+from app.schemas import AuctionCreate, ReportCreate, ListingEdit
 
 router = APIRouter()
 
@@ -70,6 +70,129 @@ async def create_listing(listing: AuctionCreate, user: dict = Depends(get_curren
         created_at=now,
     )
     session.add(obj)
+    await session.commit()
+    await session.refresh(obj)
+    return to_dict(obj)
+
+
+async def _load_owned(session: AsyncSession, listing_id: str, user: dict) -> Listing:
+    """Row-locked listing fetch; 404 unknown, 403 for non-owner non-admin."""
+    obj = (await session.execute(
+        select(Listing).where(Listing.id == listing_id).with_for_update()
+    )).scalar_one_or_none()
+    if not obj:
+        raise HTTPException(status_code=404, detail="Listing not found")
+    if obj.seller_id != user["_id"] and user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Not your listing")
+    return obj
+
+
+@router.put("/listings/{listing_id}")
+async def edit_listing(listing_id: str, edit: ListingEdit, user: dict = Depends(get_current_user),
+                       session: AsyncSession = Depends(get_session)):
+    try:
+        obj = await _load_owned(session, listing_id, user)
+    except HTTPException:
+        await session.rollback()
+        raise
+
+    async def fail(code: int, msg: str):
+        await session.rollback()
+        raise HTTPException(status_code=code, detail=msg)
+
+    if obj.status not in ("pending", "active", "rejected"):
+        await fail(400, "This listing can no longer be edited")
+
+    data = edit.model_dump(exclude_unset=True)
+
+    # Locked fields once bids exist (only a different value counts)
+    locked = ("starting_bid", "reserve_price", "buy_it_now_price", "listing_type", "duration_days")
+    if (obj.bid_count or 0) > 0:
+        for k in locked:
+            if k in data:
+                cur = getattr(obj, k)
+                new = data[k]
+                same = (cur is None and new is None) or (
+                    cur is not None and new is not None
+                    and (float(cur) == float(new) if k != "listing_type" else cur == new))
+                if not same:
+                    await fail(400, "Pricing and format can't change once bids exist")
+
+    # Category / subcategory validation
+    category = data.get("category", obj.category)
+    if "category" in data and category not in CATEGORIES:
+        await fail(400, "Invalid category")
+    if data.get("subcategory") is not None and data["subcategory"] not in CATEGORIES.get(category, []):
+        await fail(400, "Invalid subcategory")
+    if "category" in data and "subcategory" not in data and obj.subcategory not in CATEGORIES.get(category, []):
+        data["subcategory"] = None
+    for k in ("title", "description", "category", "city", "shipping_from", "condition",
+              "starting_bid", "listing_type", "duration_days", "images", "shipping_cost", "accepts_best_offer"):
+        if k in data and data[k] is None:
+            await fail(400, f"{k} cannot be null")
+
+    # Same price validations as create
+    starting = data.get("starting_bid", float(obj.starting_bid))
+    reserve = data["reserve_price"] if "reserve_price" in data else (
+        float(obj.reserve_price) if obj.reserve_price is not None else None)
+    bin_price = data["buy_it_now_price"] if "buy_it_now_price" in data else (
+        float(obj.buy_it_now_price) if obj.buy_it_now_price is not None else None)
+    if reserve and reserve < starting:
+        await fail(400, "Reserve price must be higher than starting bid")
+    if bin_price and bin_price <= starting:
+        await fail(400, "Buy It Now price must be higher than starting bid")
+
+    content_changed = any(k in data and data[k] != getattr(obj, k)
+                          for k in ("title", "description", "images", "category"))
+    now = datetime.now(timezone.utc)
+    prior_status = obj.status
+    no_bids = (obj.bid_count or 0) == 0
+
+    for k, v in data.items():
+        if k in locked and not no_bids:
+            continue
+        setattr(obj, k, v)
+
+    if no_bids:
+        if "starting_bid" in data and data["starting_bid"] != float(obj.current_bid):
+            obj.current_bid = data["starting_bid"]
+            obj.bid_increment = get_bid_increment(data["starting_bid"])
+        if "reserve_price" in data:
+            obj.reserve_met = False if obj.reserve_price else True
+        if "duration_days" in data:
+            if prior_status == "active":
+                obj.end_time = obj.start_time + timedelta(days=obj.duration_days)
+            else:
+                obj.end_time = now + timedelta(days=obj.duration_days)
+
+    requires_reapproval = False
+    if prior_status == "rejected" or (prior_status == "active" and content_changed):
+        obj.status = "pending"
+        requires_reapproval = True
+
+    await session.commit()
+    await session.refresh(obj)
+    result = to_dict(obj)
+    result["requires_reapproval"] = requires_reapproval
+    return result
+
+
+@router.post("/listings/{listing_id}/end")
+async def end_listing_early(listing_id: str, user: dict = Depends(get_current_user),
+                            session: AsyncSession = Depends(get_session)):
+    try:
+        obj = await _load_owned(session, listing_id, user)
+    except HTTPException:
+        await session.rollback()
+        raise
+    if obj.status != "active":
+        await session.rollback()
+        raise HTTPException(status_code=400, detail="Only active listings can be ended early")
+    if (obj.bid_count or 0) > 0:
+        await session.rollback()
+        raise HTTPException(status_code=400, detail="Listings with bids can't be ended early")
+    obj.status = "unsold"
+    obj.end_time = datetime.now(timezone.utc)
     await session.commit()
     await session.refresh(obj)
     return to_dict(obj)
