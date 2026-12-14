@@ -1,189 +1,173 @@
-from fastapi import APIRouter, HTTPException, Request, Response, Depends, Query, BackgroundTasks
-from typing import List, Optional, Literal
-from datetime import datetime, timezone, timedelta
-from bson import ObjectId
-import asyncio
-import math
-import uuid
-import secrets
-import time
-import os
-import jwt
-import cloudinary
-import cloudinary.utils
+from fastapi import APIRouter, HTTPException, Depends
+from sqlalchemy import select, update, delete, func, case, literal, cast, Float
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import logger, JWT_ALGORITHM, get_jwt_secret
-from app.db import db
-from app.security import hash_password, verify_password, create_access_token, create_refresh_token
-from app.deps import get_current_user, get_optional_user, require_admin
-from app.constants import *
-from app.schemas import *
-from app.realtime import sio, broadcast_bid_update, broadcast_auction_end, send_user_notification, create_notification
+from app.pg import get_session
+from app.models import Listing, Watchlist, SavedSearch, Notification, Transaction, Feedback, User
+from app.serialize import to_dict, to_dicts
+from app.deps import get_current_user
+from app.schemas import SavedSearchCreate, FeedbackCreate
 
 router = APIRouter()
 
+
 # Watchlist
 @router.post("/listings/{listing_id}/watch")
-async def watch_listing(listing_id: str, user: dict = Depends(get_current_user)):
-    existing = await db.watchlist.find_one({"user_id": user["_id"], "listing_id": listing_id})
-    
-    if existing:
-        # Remove from watchlist
-        await db.watchlist.delete_one({"_id": existing["_id"]})
-        await db.listings.update_one({"_id": ObjectId(listing_id)}, {"$inc": {"watchers_count": -1}})
-        return {"watching": False, "message": "Removed from watchlist"}
-    else:
-        # Add to watchlist
-        await db.watchlist.insert_one({
-            "user_id": user["_id"],
-            "listing_id": listing_id,
-            "created_at": datetime.now(timezone.utc).isoformat()
-        })
-        await db.listings.update_one({"_id": ObjectId(listing_id)}, {"$inc": {"watchers_count": 1}})
+async def watch_listing(listing_id: str, user: dict = Depends(get_current_user),
+                        session: AsyncSession = Depends(get_session)):
+    exists = (await session.execute(select(Listing.id).where(Listing.id == listing_id))).first()
+    if not exists:
+        raise HTTPException(status_code=404, detail="Listing not found")
+
+    # Atomic toggle: try to insert; if the unique (user, listing) row exists, remove it instead.
+    inserted = (await session.execute(
+        pg_insert(Watchlist).values(user_id=user["_id"], listing_id=listing_id)
+        .on_conflict_do_nothing(constraint="uq_watchlist_user_listing")
+        .returning(Watchlist.id)
+    )).first()
+    if inserted:
+        await session.execute(
+            update(Listing).where(Listing.id == listing_id).values(watchers_count=Listing.watchers_count + 1))
+        await session.commit()
         return {"watching": True, "message": "Added to watchlist"}
 
+    deleted = await session.execute(
+        delete(Watchlist).where(Watchlist.user_id == user["_id"], Watchlist.listing_id == listing_id))
+    if deleted.rowcount:
+        await session.execute(
+            update(Listing).where(Listing.id == listing_id).values(watchers_count=Listing.watchers_count - 1))
+    await session.commit()
+    return {"watching": False, "message": "Removed from watchlist"}
+
+
 @router.get("/users/me/watchlist")
-async def get_watchlist(user: dict = Depends(get_current_user)):
-    cursor = db.watchlist.find({"user_id": user["_id"]}).sort("created_at", -1)
-    
-    items = []
-    async for watch in cursor:
-        listing = await db.listings.find_one({"_id": ObjectId(watch["listing_id"])})
-        if listing:
-            listing["_id"] = str(listing["_id"])
-            listing["seller_id"] = str(listing["seller_id"])
-            items.append(listing)
-    
-    return {"watchlist": items}
+async def get_watchlist(user: dict = Depends(get_current_user), session: AsyncSession = Depends(get_session)):
+    rows = (await session.execute(
+        select(Listing).join(Watchlist, Watchlist.listing_id == Listing.id)
+        .where(Watchlist.user_id == user["_id"])
+        .order_by(Watchlist.created_at.desc())
+    )).scalars().all()
+    return {"watchlist": to_dicts(rows)}
+
 
 # Saved Searches
 @router.post("/saved-searches")
-async def create_saved_search(search: SavedSearchCreate, user: dict = Depends(get_current_user)):
-    search_doc = {
-        "user_id": user["_id"],
-        "name": search.name,
-        "query": search.query,
-        "category": search.category,
-        "min_price": search.min_price,
-        "max_price": search.max_price,
-        "notify": True,
-        "created_at": datetime.now(timezone.utc).isoformat()
-    }
-    
-    result = await db.saved_searches.insert_one(search_doc)
-    return {"message": "Search saved", "id": str(result.inserted_id)}
+async def create_saved_search(search: SavedSearchCreate, user: dict = Depends(get_current_user),
+                              session: AsyncSession = Depends(get_session)):
+    obj = SavedSearch(user_id=user["_id"], name=search.name, query=search.query, category=search.category,
+                      min_price=search.min_price, max_price=search.max_price, notify=True)
+    session.add(obj)
+    await session.commit()
+    return {"message": "Search saved", "id": obj.id}
+
 
 @router.get("/saved-searches")
-async def get_saved_searches(user: dict = Depends(get_current_user)):
-    cursor = db.saved_searches.find({"user_id": user["_id"]})
-    searches = []
-    async for s in cursor:
-        s["_id"] = str(s["_id"])
-        searches.append(s)
-    return {"saved_searches": searches}
+async def get_saved_searches(user: dict = Depends(get_current_user), session: AsyncSession = Depends(get_session)):
+    rows = (await session.execute(
+        select(SavedSearch).where(SavedSearch.user_id == user["_id"]).order_by(SavedSearch.created_at)
+    )).scalars().all()
+    return {"saved_searches": to_dicts(rows)}
+
 
 @router.delete("/saved-searches/{search_id}")
-async def delete_saved_search(search_id: str, user: dict = Depends(get_current_user)):
-    await db.saved_searches.delete_one({"_id": ObjectId(search_id), "user_id": user["_id"]})
+async def delete_saved_search(search_id: str, user: dict = Depends(get_current_user),
+                              session: AsyncSession = Depends(get_session)):
+    await session.execute(delete(SavedSearch).where(SavedSearch.id == search_id, SavedSearch.user_id == user["_id"]))
+    await session.commit()
     return {"message": "Search deleted"}
+
 
 # Feedback System
 @router.post("/transactions/{transaction_id}/feedback")
-async def leave_feedback(transaction_id: str, feedback: FeedbackCreate, user: dict = Depends(get_current_user)):
-    try:
-        transaction = await db.transactions.find_one({"_id": ObjectId(transaction_id)})
-    except:
-        raise HTTPException(status_code=404, detail="Transaction not found")
-    
+async def leave_feedback(transaction_id: str, feedback: FeedbackCreate, user: dict = Depends(get_current_user),
+                         session: AsyncSession = Depends(get_session)):
+    transaction = (await session.execute(
+        select(Transaction).where(Transaction.id == transaction_id))).scalar_one_or_none()
     if not transaction:
         raise HTTPException(status_code=404, detail="Transaction not found")
-    
-    # Determine who is leaving feedback
-    if transaction["buyer_id"] == user["_id"]:
-        target_id = transaction["seller_id"]
+
+    if transaction.buyer_id == user["_id"]:
+        target_id = transaction.seller_id
         feedback_type = "buyer_to_seller"
-    elif transaction["seller_id"] == user["_id"]:
-        target_id = transaction["buyer_id"]
+    elif transaction.seller_id == user["_id"]:
+        target_id = transaction.buyer_id
         feedback_type = "seller_to_buyer"
     else:
         raise HTTPException(status_code=403, detail="Not authorized")
-    
-    # Check if already left feedback
-    existing = await db.feedback.find_one({
-        "transaction_id": transaction_id,
-        "from_user_id": user["_id"]
-    })
+
+    existing = (await session.execute(
+        select(Feedback.id).where(Feedback.transaction_id == transaction_id, Feedback.from_user_id == user["_id"])
+    )).first()
     if existing:
         raise HTTPException(status_code=400, detail="You have already left feedback for this transaction")
-    
-    feedback_doc = {
-        "transaction_id": transaction_id,
-        "listing_id": transaction["listing_id"],
-        "from_user_id": user["_id"],
-        "from_user_name": user["full_name"],
-        "to_user_id": target_id,
-        "rating": feedback.rating,
-        "comment": feedback.comment,
-        "feedback_type": feedback_type,
-        "created_at": datetime.now(timezone.utc).isoformat()
-    }
-    
-    await db.feedback.insert_one(feedback_doc)
-    
-    # Update target user's rating stats
-    rating_field = f"{feedback.rating}_ratings"
-    await db.users.update_one(
-        {"_id": ObjectId(target_id)},
-        {"$inc": {"total_ratings": 1, rating_field: 1}}
+
+    session.add(Feedback(
+        transaction_id=transaction_id, listing_id=transaction.listing_id, from_user_id=user["_id"],
+        from_user_name=user["full_name"], to_user_id=target_id, rating=feedback.rating,
+        comment=feedback.comment, feedback_type=feedback_type,
+    ))
+
+    # One atomic UPDATE: bump counters and recompute rating from the new values.
+    # Weighted score: positive=5, neutral=3, negative=1 -> (5p + 3n) / total
+    dp = 1 if feedback.rating == "positive" else 0
+    dn = 1 if feedback.rating == "neutral" else 0
+    dg = 1 if feedback.rating == "negative" else 0
+    new_total = User.total_ratings + 1
+    new_pos = User.positive_ratings + dp
+    new_neu = User.neutral_ratings + dn
+    score = (cast(new_pos * 5 + new_neu * 3, Float) / cast(new_total, Float))
+    await session.execute(
+        update(User).where(User.id == target_id).values(
+            total_ratings=new_total,
+            positive_ratings=new_pos,
+            neutral_ratings=new_neu,
+            negative_ratings=User.negative_ratings + dg,
+            seller_rating=func.round(score * 10) / 10.0,
+        )
     )
-    
-    # Recalculate seller rating
-    target_user = await db.users.find_one({"_id": ObjectId(target_id)})
-    if target_user:
-        total = target_user.get("total_ratings", 0)
-        positive = target_user.get("positive_ratings", 0)
-        neutral = target_user.get("neutral_ratings", 0)
-        # Weighted score: positive=5, neutral=3, negative=1
-        score = (positive * 5 + neutral * 3) / (total * 5) * 5 if total > 0 else 0
-        await db.users.update_one({"_id": ObjectId(target_id)}, {"$set": {"seller_rating": round(score, 1)}})
-    
+    await session.commit()
     return {"message": "Feedback submitted"}
 
+
 @router.get("/users/{user_id}/feedback")
-async def get_user_feedback(user_id: str, page: int = 1, limit: int = 20):
-    skip = (page - 1) * limit
-    cursor = db.feedback.find({"to_user_id": user_id}).sort("created_at", -1).skip(skip).limit(limit)
-    
-    feedbacks = []
-    async for f in cursor:
-        f["_id"] = str(f["_id"])
-        feedbacks.append(f)
-    
-    total = await db.feedback.count_documents({"to_user_id": user_id})
-    
-    return {"feedback": feedbacks, "total": total}
+async def get_user_feedback(user_id: str, page: int = 1, limit: int = 20, session: AsyncSession = Depends(get_session)):
+    offset = max((page - 1) * limit, 0)
+    rows = (await session.execute(
+        select(Feedback).where(Feedback.to_user_id == user_id)
+        .order_by(Feedback.created_at.desc()).offset(offset).limit(max(limit, 0))
+    )).scalars().all()
+    total = (await session.execute(
+        select(func.count()).select_from(Feedback).where(Feedback.to_user_id == user_id))).scalar_one()
+    return {"feedback": to_dicts(rows), "total": total}
+
 
 @router.get("/notifications")
-async def get_notifications(user: dict = Depends(get_current_user), limit: int = 50):
-    cursor = db.notifications.find({"user_id": user["_id"]}).sort("created_at", -1).limit(limit)
-    notifications = []
-    async for n in cursor:
-        n["_id"] = str(n["_id"])
-        notifications.append(n)
-    
-    unread_count = await db.notifications.count_documents({"user_id": user["_id"], "read": False})
-    
-    return {"notifications": notifications, "unread_count": unread_count}
+async def get_notifications(user: dict = Depends(get_current_user), limit: int = 50,
+                            session: AsyncSession = Depends(get_session)):
+    rows = (await session.execute(
+        select(Notification).where(Notification.user_id == user["_id"])
+        .order_by(Notification.created_at.desc()).limit(max(limit, 0))
+    )).scalars().all()
+    unread = (await session.execute(
+        select(func.count()).select_from(Notification)
+        .where(Notification.user_id == user["_id"], Notification.read.is_(False)))).scalar_one()
+    return {"notifications": to_dicts(rows), "unread_count": unread}
+
 
 @router.put("/notifications/{notification_id}/read")
-async def mark_notification_read(notification_id: str, user: dict = Depends(get_current_user)):
-    await db.notifications.update_one(
-        {"_id": ObjectId(notification_id), "user_id": user["_id"]},
-        {"$set": {"read": True}}
-    )
+async def mark_notification_read(notification_id: str, user: dict = Depends(get_current_user),
+                                 session: AsyncSession = Depends(get_session)):
+    await session.execute(
+        update(Notification).where(Notification.id == notification_id, Notification.user_id == user["_id"])
+        .values(read=True))
+    await session.commit()
     return {"message": "Marked as read"}
 
+
 @router.put("/notifications/read-all")
-async def mark_all_notifications_read(user: dict = Depends(get_current_user)):
-    await db.notifications.update_many({"user_id": user["_id"]}, {"$set": {"read": True}})
+async def mark_all_notifications_read(user: dict = Depends(get_current_user),
+                                      session: AsyncSession = Depends(get_session)):
+    await session.execute(update(Notification).where(Notification.user_id == user["_id"]).values(read=True))
+    await session.commit()
     return {"message": "All marked as read"}
