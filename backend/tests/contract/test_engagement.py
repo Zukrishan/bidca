@@ -226,3 +226,14 @@ def test_seller_stats(admin):
                                   "/api/saved-searches", "/api/notifications", "/api/verification/status"])
 def test_dashboard_requires_auth(anon, path):
     assert anon.get(path).status_code == 401
+
+
+def test_notifications_skip_pages(seller, admin, buyer1, buyer2):
+    for _ in range(3):
+        lid = active_listing(seller, admin, starting_bid=10)["_id"]
+        assert buyer1.post(f"/api/listings/{lid}/bid", json={"max_bid": 20}).status_code == 200
+        assert buyer2.post(f"/api/listings/{lid}/bid", json={"max_bid": 40}).status_code == 200
+    mine = buyer1.get("/api/notifications", params={"limit": 100}).json()["notifications"]
+    assert len(mine) >= 3
+    page = buyer1.get("/api/notifications", params={"skip": 1, "limit": 2}).json()["notifications"]
+    assert [n["_id"] for n in page] == [n["_id"] for n in mine[1:3]]

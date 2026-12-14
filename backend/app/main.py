@@ -9,7 +9,7 @@ from app.realtime import sio
 from datetime import datetime, timezone
 import asyncio
 from app.jobs import run_scheduler
-from app.routers import meta, auth, uploads, listings, bidding, engagement, dashboard, admin
+from app.routers import meta, auth, uploads, listings, bidding, engagement, dashboard, admin, account
 
 fastapi_app = FastAPI(title="BidCa.ca API - Full Auction Platform")
 
@@ -36,7 +36,7 @@ async def shutdown():
     await engine.dispose()
 
 # Include routers (all under /api)
-for _r in (meta, uploads, listings, bidding, engagement, dashboard, admin, auth):
+for _r in (meta, uploads, listings, bidding, engagement, dashboard, admin, auth, account):
     fastapi_app.include_router(_r.router, prefix="/api")
 
 # CORS

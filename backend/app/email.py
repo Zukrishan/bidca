@@ -27,13 +27,16 @@ def _send_smtp(msg: EmailMessage) -> None:
         smtp.send_message(msg)
 
 
-async def send_email(to: str, subject: str, text: str, html: Optional[str] = None) -> None:
+async def send_email(to: str, subject: str, text: str, html: Optional[str] = None,
+                     reply_to: Optional[str] = None) -> None:
     try:
         if os.environ.get("SMTP_HOST"):
             msg = EmailMessage()
             msg["From"] = os.environ.get("SMTP_FROM") or os.environ.get("SMTP_USER") or "no-reply@bidca.ca"
             msg["To"] = to
             msg["Subject"] = subject
+            if reply_to:
+                msg["Reply-To"] = reply_to
             msg.set_content(text)
             if html:
                 msg.add_alternative(html, subtype="html")
@@ -46,6 +49,6 @@ async def send_email(to: str, subject: str, text: str, html: Optional[str] = Non
             d = Path(capture)
             d.mkdir(parents=True, exist_ok=True)
             path = d / f"{time.time_ns()}_{uuid.uuid4().hex[:6]}.json"
-            path.write_text(json.dumps({"to": to, "subject": subject, "text": text, "html": html}))
+            path.write_text(json.dumps({"to": to, "subject": subject, "text": text, "html": html, "reply_to": reply_to}))
     except Exception as e:
         logger.error("Failed to send email to %s: %s", to, e)

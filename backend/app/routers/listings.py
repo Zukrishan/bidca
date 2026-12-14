@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.pg import get_session
 from app.models import Listing, Bid, Watchlist, User, Report
-from app.serialize import to_dict, to_dicts
+from app.serialize import to_dict, to_dicts, listing_dict, mask_name
 from app.deps import get_current_user, get_optional_user
 from app.constants import calculate_positive_percentage, get_bid_increment, CATEGORIES
 from app.schemas import AuctionCreate, ReportCreate, ListingEdit
@@ -210,6 +210,7 @@ async def get_listings(
     max_price: Optional[float] = None,
     listing_type: Optional[str] = None,
     seller_rating: Optional[float] = None,
+    seller_id: Optional[str] = None,
     free_shipping: Optional[bool] = None,
     status: str = "active",
     sort: str = "ending_soonest",
@@ -243,6 +244,8 @@ async def get_listings(
         conds.append(Listing.listing_type == listing_type)
     if seller_rating:
         conds.append(Listing.seller_rating >= seller_rating)
+    if seller_id:
+        conds.append(Listing.seller_id == seller_id)
     if free_shipping:
         conds.append(Listing.shipping_cost == 0)
 
@@ -303,7 +306,7 @@ async def get_listing(listing_id: str, request: Request, session: AsyncSession =
         raise HTTPException(status_code=404, detail="Listing not found")
 
     # Response carries the pre-increment document (as before)
-    listing = to_dict(obj)
+    listing = listing_dict(obj, user if user else None)
 
     # Increment view count atomically
     await session.execute(update(Listing).where(Listing.id == listing_id).values(views_count=Listing.views_count + 1))
@@ -319,7 +322,7 @@ async def get_listing(listing_id: str, request: Request, session: AsyncSession =
         if user and (listing["seller_id"] == user["_id"] or bid.bidder_id == user["_id"]):
             masked_name = bidder_name
         else:
-            masked_name = bidder_name[:1] + "***" + bidder_name[-1:] if len(bidder_name) > 2 else "***"
+            masked_name = mask_name(bidder_name)
         bids.append({
             "amount": float(bid.amount),
             "bidder_name": masked_name,

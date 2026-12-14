@@ -86,3 +86,33 @@ class ListingEdit(BaseModel):
     buy_it_now_price: Optional[float] = None
     listing_type: Optional[Literal["auction", "fixed_price", "auction_bin"]] = None
     duration_days: Optional[Literal[1, 3, 5, 7, 10]] = None
+
+
+class EmailPrefsUpdate(BaseModel):
+    outbid: Optional[bool] = None
+    ending_soon: Optional[bool] = None
+    won: Optional[bool] = None
+    offers: Optional[bool] = None
+    newsletter: Optional[bool] = None
+
+class ProfileUpdate(BaseModel):
+    full_name: Optional[str] = None
+    city: Optional[str] = None
+    postal_code: Optional[str] = None
+    email_prefs: Optional[EmailPrefsUpdate] = None
+
+class DeleteAccount(BaseModel):
+    password: str
+
+class ContactMessage(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    email: EmailStr
+    topic: Literal["account", "listing", "bidding", "safety", "other"]
+    message: str = Field(min_length=10, max_length=5000)
+
+class CounterResponse(BaseModel):
+    action: Literal["accept", "decline"]
+
+class DeliveryUpdate(BaseModel):
+    delivery_method: Literal["pickup", "ship"]
+    buyer_note: Optional[str] = Field(default=None, max_length=1000)

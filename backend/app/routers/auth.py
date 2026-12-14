@@ -14,7 +14,7 @@ from app.email import send_email
 import hashlib
 from pydantic import BaseModel, EmailStr
 from app.pg import get_session
-from app.models import User, LoginAttempt, Listing, PasswordResetToken
+from app.models import User, LoginAttempt, Listing, PasswordResetToken, default_email_prefs
 from app.serialize import to_dict
 from app.ids import new_id
 from sqlalchemy import select, func, delete
@@ -32,6 +32,8 @@ router = APIRouter()
 @router.post("/auth/register")
 async def register(user_data: UserRegister, response: Response, session: AsyncSession = Depends(get_session)):
     email = user_data.email.lower()
+    
+    validate_new_password(user_data.password)
     
     if not is_valid_bc_postal_code(user_data.postal_code):
         raise HTTPException(status_code=400, detail="Only British Columbia postal codes are accepted (starting with V)")
@@ -70,7 +72,8 @@ async def register(user_data: UserRegister, response: Response, session: AsyncSe
         "full_name": user_data.full_name,
         "city": user_data.city,
         "role": "user",
-        "verification_status": "unverified"
+        "verification_status": "unverified",
+        "email_prefs": default_email_prefs(),
     }
 
 @router.post("/auth/login")
@@ -93,6 +96,9 @@ async def login(credentials: UserLogin, response: Response, session: AsyncSessio
         new_count = await increment_login_attempts(identifier, session)
         if new_count >= 5:
             raise HTTPException(status_code=429, detail="Too many login attempts. Try again later.")
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    
+    if row.deleted_at is not None:
         raise HTTPException(status_code=401, detail="Invalid credentials")
     
     user = to_dict(row)
@@ -128,7 +134,8 @@ async def login(credentials: UserLogin, response: Response, session: AsyncSessio
         "verification_badge": user.get("verification_badge", False),
         "seller_rating": user.get("seller_rating", 0),
         "total_ratings": user.get("total_ratings", 0),
-        "positive_percentage": calculate_positive_percentage(user)
+        "positive_percentage": calculate_positive_percentage(user),
+        "email_prefs": user.get("email_prefs"),
     }
 
 async def increment_login_attempts(identifier: str, session: AsyncSession) -> int:
@@ -164,7 +171,7 @@ async def refresh_token(request: Request, response: Response, session: AsyncSess
         if payload.get("type") != "refresh":
             raise HTTPException(status_code=401, detail="Invalid token type")
         user = await session.get(User, str(payload["sub"]))
-        if not user:
+        if not user or user.deleted_at is not None:
             raise HTTPException(status_code=401, detail="User not found")
         access_token = create_access_token(user.id, user.email)
         response.set_cookie(key="access_token", value=access_token, httponly=True, secure=False, samesite="lax", max_age=3600, path="/")

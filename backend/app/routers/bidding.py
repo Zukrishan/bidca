@@ -10,7 +10,8 @@ from app.pg import get_session
 from app.models import Listing, Bid, SniperBid, Offer, Transaction, User
 from app.deps import get_current_user
 from app.constants import get_bid_increment
-from app.schemas import BidCreate, SniperBidCreate, BestOfferCreate
+from app.schemas import BidCreate, SniperBidCreate, BestOfferCreate, CounterResponse
+from app.serialize import to_dict, to_dicts
 from app.realtime import broadcast_bid_update, broadcast_auction_end, create_notification
 
 router = APIRouter()
@@ -324,6 +325,41 @@ async def submit_best_offer(listing_id: str, offer: BestOfferCreate, user: dict 
     return {"message": "Offer submitted", "offer_id": offer_id}
 
 
+async def _complete_offer_sale(session: AsyncSession, listing: Listing, offer: Offer, price) -> list:
+    """Sell a row-locked active listing to the offer's buyer at `price`: offer accepted, Transaction,
+    counters, and the listing's other open offers declined. Does not commit.
+    Returns notifications [(user_id, type, message)] for the declined buyers."""
+    price = _money(price)
+    seller_id = str(listing.seller_id)
+    buyer_id = str(offer.buyer_id)
+    offer.status = "accepted"
+    listing.status = "sold"
+    listing.winner_id = buyer_id
+    listing.sold_price = price
+    listing.sold_via = "best_offer"
+    session.add(Transaction(
+        listing_id=listing.id, seller_id=seller_id, buyer_id=buyer_id,
+        amount=price, type="best_offer", status="pending_payment",
+    ))
+    await session.execute(
+        update(User).where(User.id == buyer_id)
+        .values(total_purchases=User.total_purchases + 1, auctions_won=User.auctions_won + 1))
+    await session.execute(
+        update(User).where(User.id == seller_id)
+        .values(total_sales=User.total_sales + 1, total_sales_amount=User.total_sales_amount + price))
+    others = (await session.execute(
+        select(Offer).where(Offer.listing_id == listing.id, Offer.id != offer.id,
+                            Offer.status.in_(("pending", "countered")))
+        .with_for_update()
+    )).scalars().all()
+    notes = []
+    for o in others:
+        o.status = "declined"
+        notes.append((str(o.buyer_id), "offer_declined",
+                      f"Your offer of ${float(o.amount):.2f} on '{listing.title}' was declined (item sold)"))
+    return notes
+
+
 @router.put("/offers/{offer_id}/respond")
 async def respond_to_offer(
     offer_id: str,
@@ -351,14 +387,14 @@ async def respond_to_offer(
     offer_listing_id = offer.listing_id
     offer_amount = float(offer.amount)
 
+    if offer.status in ("accepted", "declined"):
+        raise HTTPException(status_code=400, detail=f"Offer was already {offer.status}")
+
+    extra_notes = []
     if action == "accept":
         if listing.status != "active":
             raise HTTPException(status_code=400, detail="Listing is no longer active")
-        offer.status = "accepted"
-        listing.status = "sold"
-        listing.winner_id = buyer_id
-        listing.sold_price = offer.amount
-        listing.sold_via = "best_offer"
+        extra_notes = await _complete_offer_sale(session, listing, offer, offer.amount)
         notification = ("offer_accepted", f"Your offer of ${offer_amount:.2f} was accepted!")
 
     elif action == "decline":
@@ -375,5 +411,82 @@ async def respond_to_offer(
     await session.commit()
 
     await create_notification(buyer_id, notification[0], notification[1], offer_listing_id)
+    for uid, ntype, msg in extra_notes:
+        await create_notification(uid, ntype, msg, offer_listing_id)
 
     return {"message": f"Offer {action}ed"}
+
+
+
+@router.put("/offers/{offer_id}/counter-response")
+async def respond_to_counter(offer_id: str, body: CounterResponse, user: dict = Depends(get_current_user),
+                             session: AsyncSession = Depends(get_session)):
+    offer = (await session.execute(select(Offer).where(Offer.id == offer_id))).scalar_one_or_none()
+    if not offer:
+        raise HTTPException(status_code=404, detail="Offer not found")
+    if str(offer.buyer_id) != user["_id"]:
+        raise HTTPException(status_code=403, detail="Only the buyer can respond to a counter offer")
+
+    # Lock the listing first (same order as respond_to_offer), then the offer, and re-check state.
+    listing = (await session.execute(_lock_listing(offer.listing_id))).scalar_one_or_none()
+    if not listing:
+        raise HTTPException(status_code=404, detail="Listing not found")
+    offer = (await session.execute(
+        select(Offer).where(Offer.id == offer_id).with_for_update().execution_options(populate_existing=True)
+    )).scalar_one()
+    if offer.status != "countered" or offer.counter_amount is None:
+        raise HTTPException(status_code=400, detail="This offer has no pending counter offer")
+
+    seller_id = str(listing.seller_id)
+    listing_id = listing.id
+    title = listing.title
+    counter = float(offer.counter_amount)
+    extra_notes = []
+
+    if body.action == "accept":
+        if listing.status != "active":
+            raise HTTPException(status_code=400, detail="Listing is no longer active")
+        extra_notes = await _complete_offer_sale(session, listing, offer, offer.counter_amount)
+        notification = ("offer_accepted", f"{user['full_name']} accepted your counter offer of ${counter:.2f} on '{title}'!")
+    else:
+        offer.status = "declined"
+        notification = ("offer_declined", f"{user['full_name']} declined your counter offer of ${counter:.2f} on '{title}'")
+
+    await session.commit()
+
+    await create_notification(seller_id, notification[0], notification[1], listing_id)
+    for uid, ntype, msg in extra_notes:
+        await create_notification(uid, ntype, msg, listing_id)
+
+    return {"message": f"Counter offer {body.action}ed"}
+
+
+# Sniper bids: list / cancel
+@router.get("/users/me/snipes")
+async def get_my_snipes(user: dict = Depends(get_current_user), session: AsyncSession = Depends(get_session)):
+    rows = (await session.execute(
+        select(SniperBid, Listing).join(Listing, Listing.id == SniperBid.listing_id)
+        .where(SniperBid.user_id == user["_id"]).order_by(SniperBid.created_at.desc())
+    )).all()
+    out = []
+    for sniper, listing in rows:
+        d = to_dict(sniper)
+        d["listing"] = to_dict(listing)
+        out.append(d)
+    return {"snipes": out}
+
+
+@router.delete("/sniper-bids/{sniper_id}")
+async def cancel_sniper_bid(sniper_id: str, user: dict = Depends(get_current_user),
+                            session: AsyncSession = Depends(get_session)):
+    # Row lock so a concurrent scheduler run cannot execute it while we cancel.
+    sniper = (await session.execute(
+        select(SniperBid).where(SniperBid.id == sniper_id, SniperBid.user_id == user["_id"]).with_for_update()
+    )).scalar_one_or_none()
+    if not sniper:
+        raise HTTPException(status_code=404, detail="Sniper bid not found")
+    if sniper.status != "pending":
+        raise HTTPException(status_code=400, detail="Only pending sniper bids can be cancelled")
+    sniper.status = "cancelled"
+    await session.commit()
+    return {"message": "Sniper bid cancelled"}

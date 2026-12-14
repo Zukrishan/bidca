@@ -67,7 +67,7 @@ def test_register_success_shape_and_cookies():
         "full_name": "Reg User", "city": "Victoria", "postal_code": "v8w 1a1"})
     assert r.status_code == 200
     d = r.json()
-    assert set(d) == {"id", "email", "full_name", "city", "role", "verification_status"}
+    assert set(d) == {"id", "email", "full_name", "city", "role", "verification_status", "email_prefs"}
     assert d["email"] == f"contract_reg_{uid}@example.com"  # lower-cased
     assert d["role"] == "user" and d["verification_status"] == "unverified"
     assert d["city"] == "Victoria" and d["full_name"] == "Reg User"
@@ -118,7 +118,7 @@ def test_login_success_shape(fresh_user):
     assert r.status_code == 200
     d = r.json()
     assert set(d) == {"id", "email", "full_name", "city", "role", "verification_status",
-                      "verification_badge", "seller_rating", "total_ratings", "positive_percentage"}
+                      "verification_badge", "seller_rating", "total_ratings", "positive_percentage", "email_prefs"}
     assert d["id"] == fresh_user.id and d["role"] == "user"
     assert d["verification_badge"] is False
     assert d["positive_percentage"] == 100.0

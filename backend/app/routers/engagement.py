@@ -7,7 +7,8 @@ from app.pg import get_session
 from app.models import Listing, Watchlist, SavedSearch, Notification, Transaction, Feedback, User
 from app.serialize import to_dict, to_dicts
 from app.deps import get_current_user
-from app.schemas import SavedSearchCreate, FeedbackCreate
+from app.schemas import SavedSearchCreate, FeedbackCreate, DeliveryUpdate
+from app.realtime import create_notification
 
 router = APIRouter()
 
@@ -78,6 +79,54 @@ async def delete_saved_search(search_id: str, user: dict = Depends(get_current_u
     return {"message": "Search deleted"}
 
 
+# Transactions
+@router.get("/transactions/{transaction_id}")
+async def get_transaction(transaction_id: str, user: dict = Depends(get_current_user),
+                          session: AsyncSession = Depends(get_session)):
+    t = (await session.execute(select(Transaction).where(Transaction.id == transaction_id))).scalar_one_or_none()
+    if not t:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    if user["_id"] not in (t.buyer_id, t.seller_id):
+        raise HTTPException(status_code=403, detail="Not authorized")
+    listing = await session.get(Listing, t.listing_id) if t.listing_id else None
+    seller = await session.get(User, t.seller_id)
+    buyer = await session.get(User, t.buyer_id)
+    left = (await session.execute(
+        select(Feedback.id).where(Feedback.transaction_id == t.id, Feedback.from_user_id == user["_id"])
+    )).first() is not None
+    d = to_dict(t)
+    d["listing"] = to_dict(listing)
+    d["seller"] = {"id": seller.id, "full_name": seller.full_name, "city": seller.city,
+                   "seller_rating": seller.seller_rating, "total_ratings": seller.total_ratings}
+    d["buyer"] = {"id": buyer.id, "full_name": buyer.full_name, "city": buyer.city}
+    d["my_feedback_left"] = left
+    return d
+
+
+@router.put("/transactions/{transaction_id}/delivery")
+async def set_delivery(transaction_id: str, body: DeliveryUpdate, user: dict = Depends(get_current_user),
+                       session: AsyncSession = Depends(get_session)):
+    t = (await session.execute(
+        select(Transaction).where(Transaction.id == transaction_id).with_for_update())).scalar_one_or_none()
+    if not t:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    if t.buyer_id != user["_id"]:
+        raise HTTPException(status_code=403, detail="Only the buyer can set the delivery method")
+    t.delivery_method = body.delivery_method
+    t.buyer_note = (body.buyer_note or "").strip() or None
+    title = (await session.execute(select(Listing.title).where(Listing.id == t.listing_id))).scalar_one_or_none()
+    seller_id, listing_id = t.seller_id, t.listing_id
+    await session.commit()
+    result = to_dict(t)
+
+    how = "pickup" if body.delivery_method == "pickup" else "shipping"
+    msg = f"{user['full_name']} chose {how} for '{title or 'your item'}'"
+    if result["buyer_note"]:
+        msg += f": {result['buyer_note'][:200]}"
+    await create_notification(seller_id, "delivery_chosen", msg, listing_id)
+    return result
+
+
 # Feedback System
 @router.post("/transactions/{transaction_id}/feedback")
 async def leave_feedback(transaction_id: str, feedback: FeedbackCreate, user: dict = Depends(get_current_user),
@@ -143,11 +192,12 @@ async def get_user_feedback(user_id: str, page: int = 1, limit: int = 20, sessio
 
 
 @router.get("/notifications")
-async def get_notifications(user: dict = Depends(get_current_user), limit: int = 50,
+async def get_notifications(user: dict = Depends(get_current_user), limit: int = 50, skip: int = 0,
                             session: AsyncSession = Depends(get_session)):
     rows = (await session.execute(
         select(Notification).where(Notification.user_id == user["_id"])
-        .order_by(Notification.created_at.desc()).limit(max(limit, 0))
+        .order_by(Notification.created_at.desc(), Notification.id.desc())
+        .offset(max(skip, 0)).limit(min(max(limit, 0), 100))
     )).scalars().all()
     unread = (await session.execute(
         select(func.count()).select_from(Notification)

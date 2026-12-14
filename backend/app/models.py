@@ -22,6 +22,10 @@ class Base(DeclarativeBase):
     pass
 
 
+def default_email_prefs():
+    return {"outbid": True, "ending_soon": True, "won": True, "offers": True, "newsletter": False}
+
+
 def pk():
     return mapped_column(Text, primary_key=True, default=new_id)
 
@@ -62,6 +66,10 @@ class User(Base):
     total_purchases: Mapped[int] = counter()
     total_bids_placed: Mapped[int] = counter()
     auctions_won: Mapped[int] = counter()
+    email_prefs: Mapped[dict] = mapped_column(
+        JSONB, nullable=False, default=default_email_prefs,
+        server_default=text("'{\"outbid\": true, \"ending_soon\": true, \"won\": true, \"offers\": true, \"newsletter\": false}'::jsonb"))
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created()
 
 
@@ -172,6 +180,8 @@ class Transaction(Base):
     amount: Mapped[Decimal] = mapped_column(Money, nullable=False)
     type: Mapped[Optional[str]] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, nullable=False, default="pending_payment", server_default="pending_payment")
+    delivery_method: Mapped[Optional[str]] = mapped_column(Text)  # 'pickup' | 'ship'
+    buyer_note: Mapped[Optional[str]] = mapped_column(Text)
     created_at: Mapped[datetime] = created()
 
     __table_args__ = (

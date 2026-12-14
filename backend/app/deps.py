@@ -25,6 +25,8 @@ async def get_current_user(request: Request) -> dict:
             row = await session.get(User, str(payload["sub"]))
             if not row:
                 raise HTTPException(status_code=401, detail="User not found")
+            if row.deleted_at is not None:
+                raise HTTPException(status_code=401, detail="User not found")
             return to_dict(row, exclude=("password_hash",))
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Token expired")
