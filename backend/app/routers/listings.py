@@ -1,92 +1,79 @@
-from fastapi import APIRouter, HTTPException, Request, Response, Depends, Query, BackgroundTasks
-from typing import List, Optional, Literal
+from fastapi import APIRouter, HTTPException, Request, Depends
+from typing import Optional
 from datetime import datetime, timezone, timedelta
-from bson import ObjectId
-import asyncio
 import math
-import uuid
-import secrets
-import time
-import os
-import jwt
-import cloudinary
-import cloudinary.utils
 
-from app.config import logger, JWT_ALGORITHM, get_jwt_secret
-from app.db import db
-from app.security import hash_password, verify_password, create_access_token, create_refresh_token
-from app.deps import get_current_user, get_optional_user, require_admin
-from app.constants import *
-from app.schemas import *
-from app.realtime import sio, broadcast_bid_update, broadcast_auction_end, send_user_notification, create_notification
+from sqlalchemy import select, update, func, or_
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.pg import get_session
+from app.models import Listing, Bid, Watchlist, User, Report
+from app.serialize import to_dict, to_dicts
+from app.deps import get_current_user, get_optional_user
+from app.constants import calculate_positive_percentage, get_bid_increment
+from app.schemas import AuctionCreate, ReportCreate
 
 router = APIRouter()
 
+
+def _like(q: str) -> str:
+    esc = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{esc}%"
+
+
 # Listings/Auctions
 @router.post("/listings", status_code=201)
-async def create_listing(listing: AuctionCreate, user: dict = Depends(get_current_user)):
+async def create_listing(listing: AuctionCreate, user: dict = Depends(get_current_user),
+                         session: AsyncSession = Depends(get_session)):
     # Validate reserve price
     if listing.reserve_price and listing.reserve_price < listing.starting_bid:
         raise HTTPException(status_code=400, detail="Reserve price must be higher than starting bid")
-    
+
     # Validate BIN price
     if listing.buy_it_now_price and listing.buy_it_now_price <= listing.starting_bid:
         raise HTTPException(status_code=400, detail="Buy It Now price must be higher than starting bid")
-    
-    end_time = datetime.now(timezone.utc) + timedelta(days=listing.duration_days)
-    
-    listing_doc = {
-        "title": listing.title,
-        "category": listing.category,
-        "subcategory": listing.subcategory,
-        "description": listing.description,
-        "city": listing.city,
-        "province": listing.province,
-        "images": listing.images,
-        "condition": listing.condition,
-        "listing_type": listing.listing_type,
-        # Pricing
-        "starting_bid": listing.starting_bid,
-        "current_bid": listing.starting_bid,
-        "reserve_price": listing.reserve_price,
-        "reserve_met": False if listing.reserve_price else True,
-        "buy_it_now_price": listing.buy_it_now_price,
-        "accepts_best_offer": listing.accepts_best_offer,
-        # Shipping
-        "shipping_cost": listing.shipping_cost,
-        "shipping_from": listing.shipping_from,
-        # Timing
-        "duration_days": listing.duration_days,
-        "start_time": datetime.now(timezone.utc).isoformat(),
-        "end_time": end_time.isoformat(),
-        # Seller info
-        "seller_id": user["_id"],
-        "seller_name": user["full_name"],
-        "seller_city": user["city"],
-        "seller_verified": user.get("verification_badge", False),
-        "seller_rating": user.get("seller_rating", 0),
-        "seller_total_ratings": user.get("total_ratings", 0),
-        "seller_positive_pct": calculate_positive_percentage(user),
-        # Bidding
-        "bid_count": 0,
-        "bid_increment": get_bid_increment(listing.starting_bid),
-        "highest_bidder_id": None,
-        "highest_bidder_name": None,
-        "highest_bidder_max_bid": None,  # For proxy bidding
-        # Status
-        "status": "pending",
-        "winner_id": None,
-        "sold_price": None,
-        "watchers_count": 0,
-        "views_count": 0,
-        "created_at": datetime.now(timezone.utc).isoformat()
-    }
-    
-    result = await db.listings.insert_one(listing_doc)
-    listing_doc["_id"] = str(result.inserted_id)
-    listing_doc["seller_id"] = str(listing_doc["seller_id"])
-    
-    return listing_doc
+
+    now = datetime.now(timezone.utc)
+    obj = Listing(
+        title=listing.title,
+        category=listing.category,
+        subcategory=listing.subcategory,
+        description=listing.description,
+        city=listing.city,
+        province=listing.province,
+        images=listing.images,
+        condition=listing.condition,
+        listing_type=listing.listing_type,
+        starting_bid=listing.starting_bid,
+        current_bid=listing.starting_bid,
+        reserve_price=listing.reserve_price,
+        reserve_met=False if listing.reserve_price else True,
+        buy_it_now_price=listing.buy_it_now_price,
+        accepts_best_offer=listing.accepts_best_offer,
+        shipping_cost=listing.shipping_cost,
+        shipping_from=listing.shipping_from,
+        duration_days=listing.duration_days,
+        start_time=now,
+        end_time=now + timedelta(days=listing.duration_days),
+        seller_id=user["_id"],
+        seller_name=user["full_name"],
+        seller_city=user["city"],
+        seller_verified=user.get("verification_badge", False),
+        seller_rating=user.get("seller_rating", 0),
+        seller_total_ratings=user.get("total_ratings", 0),
+        seller_positive_pct=calculate_positive_percentage(user),
+        bid_count=0,
+        bid_increment=get_bid_increment(listing.starting_bid),
+        status="pending",
+        watchers_count=0,
+        views_count=0,
+        created_at=now,
+    )
+    session.add(obj)
+    await session.commit()
+    await session.refresh(obj)
+    return to_dict(obj)
+
 
 @router.get("/listings")
 async def get_listings(
@@ -104,229 +91,204 @@ async def get_listings(
     status: str = "active",
     sort: str = "ending_soonest",
     page: int = 1,
-    limit: int = 24
+    limit: int = 24,
+    session: AsyncSession = Depends(get_session),
 ):
-    query = {"status": status}
-    
+    # limit/page < 1 used to crash (ZeroDivisionError / negative skip): now a 400
+    if limit < 1 or page < 1:
+        raise HTTPException(status_code=400, detail="page and limit must be at least 1")
+
+    conds = [Listing.status == status]
     if q:
-        query["$or"] = [
-            {"title": {"$regex": q, "$options": "i"}},
-            {"description": {"$regex": q, "$options": "i"}}
-        ]
+        pat = _like(q)
+        conds.append(or_(Listing.title.ilike(pat, escape="\\"), Listing.description.ilike(pat, escape="\\")))
     if category:
-        query["category"] = category
+        conds.append(Listing.category == category)
     if subcategory:
-        query["subcategory"] = subcategory
+        conds.append(Listing.subcategory == subcategory)
     if condition:
-        query["condition"] = condition
+        conds.append(Listing.condition == condition)
     if province:
-        query["province"] = province
+        conds.append(Listing.province == province)
     if city:
-        query["city"] = city
+        conds.append(Listing.city == city)
     if min_price is not None:
-        query["current_bid"] = {"$gte": min_price}
+        conds.append(Listing.current_bid >= min_price)
     if max_price is not None:
-        query["current_bid"] = {**query.get("current_bid", {}), "$lte": max_price}
+        conds.append(Listing.current_bid <= max_price)
     if listing_type:
-        query["listing_type"] = listing_type
+        conds.append(Listing.listing_type == listing_type)
     if seller_rating:
-        query["seller_rating"] = {"$gte": seller_rating}
+        conds.append(Listing.seller_rating >= seller_rating)
     if free_shipping:
-        query["shipping_cost"] = 0
-    
-    # Sorting
+        conds.append(Listing.shipping_cost == 0)
+
     sort_options = {
-        "ending_soonest": [("end_time", 1)],
-        "newly_listed": [("created_at", -1)],
-        "lowest_price": [("current_bid", 1)],
-        "highest_price": [("current_bid", -1)],
-        "most_bids": [("bid_count", -1)]
+        "ending_soonest": [Listing.end_time.asc()],
+        "newly_listed": [Listing.created_at.desc()],
+        "lowest_price": [Listing.current_bid.asc()],
+        "highest_price": [Listing.current_bid.desc()],
+        "most_bids": [Listing.bid_count.desc()],
     }
-    sort_order = sort_options.get(sort, [("end_time", 1)])
-    
-    skip = (page - 1) * limit
-    cursor = db.listings.find(query).sort(sort_order).skip(skip).limit(limit)
-    
-    listings = []
-    async for doc in cursor:
-        doc["_id"] = str(doc["_id"])
-        doc["seller_id"] = str(doc["seller_id"])
-        listings.append(doc)
-    
-    total = await db.listings.count_documents(query)
-    
+    order = sort_options.get(sort, sort_options["ending_soonest"]) + [Listing.id.asc()]
+
+    rows = (await session.execute(
+        select(Listing).where(*conds).order_by(*order).offset((page - 1) * limit).limit(limit)
+    )).scalars().all()
+    total = (await session.execute(select(func.count()).select_from(Listing).where(*conds))).scalar_one()
+
     return {
-        "listings": listings,
+        "listings": to_dicts(rows),
         "total": total,
         "page": page,
         "pages": math.ceil(total / limit) if total > 0 else 1
     }
 
+
 @router.get("/listings/featured")
-async def get_featured_listings():
+async def get_featured_listings(session: AsyncSession = Depends(get_session)):
     # Get popular auctions (most bids, ending soon)
-    cursor = db.listings.find(
-        {"status": "active", "listing_type": {"$in": ["auction", "auction_bin"]}}
-    ).sort([("bid_count", -1), ("end_time", 1)]).limit(8)
-    
-    listings = []
-    async for doc in cursor:
-        doc["_id"] = str(doc["_id"])
-        doc["seller_id"] = str(doc["seller_id"])
-        listings.append(doc)
-    
-    return {"listings": listings}
+    rows = (await session.execute(
+        select(Listing)
+        .where(Listing.status == "active", Listing.listing_type.in_(["auction", "auction_bin"]))
+        .order_by(Listing.bid_count.desc(), Listing.end_time.asc())
+        .limit(8)
+    )).scalars().all()
+    return {"listings": to_dicts(rows)}
+
 
 @router.get("/listings/ending-soon")
-async def get_ending_soon():
+async def get_ending_soon(session: AsyncSession = Depends(get_session)):
     # Auctions ending in next 6 hours
     cutoff = datetime.now(timezone.utc) + timedelta(hours=6)
-    cursor = db.listings.find(
-        {
-            "status": "active",
-            "listing_type": {"$in": ["auction", "auction_bin"]},
-            "end_time": {"$lte": cutoff.isoformat()}
-        }
-    ).sort("end_time", 1).limit(12)
-    
-    listings = []
-    async for doc in cursor:
-        doc["_id"] = str(doc["_id"])
-        doc["seller_id"] = str(doc["seller_id"])
-        listings.append(doc)
-    
-    return {"listings": listings}
+    rows = (await session.execute(
+        select(Listing)
+        .where(Listing.status == "active", Listing.listing_type.in_(["auction", "auction_bin"]),
+               Listing.end_time <= cutoff)
+        .order_by(Listing.end_time.asc())
+        .limit(12)
+    )).scalars().all()
+    return {"listings": to_dicts(rows)}
+
 
 @router.get("/listings/{listing_id}")
-async def get_listing(listing_id: str, request: Request):
+async def get_listing(listing_id: str, request: Request, session: AsyncSession = Depends(get_session)):
     user = await get_optional_user(request)
-    
-    try:
-        listing = await db.listings.find_one({"_id": ObjectId(listing_id)})
-    except:
+
+    obj = await session.get(Listing, listing_id)
+    if not obj:
         raise HTTPException(status_code=404, detail="Listing not found")
-    
-    if not listing:
-        raise HTTPException(status_code=404, detail="Listing not found")
-    
-    # Increment view count
-    await db.listings.update_one({"_id": ObjectId(listing_id)}, {"$inc": {"views_count": 1}})
-    
-    listing["_id"] = str(listing["_id"])
-    listing["seller_id"] = str(listing["seller_id"])
-    
+
+    # Response carries the pre-increment document (as before)
+    listing = to_dict(obj)
+
+    # Increment view count atomically
+    await session.execute(update(Listing).where(Listing.id == listing_id).values(views_count=Listing.views_count + 1))
+    await session.commit()
+
     # Get bid history (masked usernames for non-sellers)
-    bids_cursor = db.bids.find({"listing_id": listing_id}).sort("created_at", -1).limit(50)
+    bid_rows = (await session.execute(
+        select(Bid).where(Bid.listing_id == listing_id).order_by(Bid.created_at.desc()).limit(50)
+    )).scalars().all()
     bids = []
-    async for bid in bids_cursor:
-        bidder_name = bid["bidder_name"]
-        # Mask username unless user is the seller or the bidder
-        if user and (listing["seller_id"] == user["_id"] or bid["bidder_id"] == user["_id"]):
+    for bid in bid_rows:
+        bidder_name = bid.bidder_name or ""
+        if user and (listing["seller_id"] == user["_id"] or bid.bidder_id == user["_id"]):
             masked_name = bidder_name
         else:
             masked_name = bidder_name[:1] + "***" + bidder_name[-1:] if len(bidder_name) > 2 else "***"
         bids.append({
-            "amount": bid["amount"],
+            "amount": float(bid.amount),
             "bidder_name": masked_name,
-            "created_at": bid["created_at"],
-            "is_auto_bid": bid.get("is_auto_bid", False)
+            "created_at": bid.created_at.isoformat(),
+            "is_auto_bid": bool(bid.is_auto_bid)
         })
-    
     listing["bid_history"] = bids
-    
+
     # Check if user is watching
     if user:
-        watching = await db.watchlist.find_one({"user_id": user["_id"], "listing_id": listing_id})
+        watching = (await session.execute(
+            select(Watchlist.id).where(Watchlist.user_id == user["_id"], Watchlist.listing_id == listing_id)
+        )).first()
         listing["is_watching"] = watching is not None
         listing["is_seller"] = listing["seller_id"] == user["_id"]
     else:
         listing["is_watching"] = False
         listing["is_seller"] = False
-    
+
     # Get related items
-    related_cursor = db.listings.find(
-        {"category": listing["category"], "status": "active", "_id": {"$ne": ObjectId(listing_id)}}
-    ).limit(6)
-    related = []
-    async for doc in related_cursor:
-        doc["_id"] = str(doc["_id"])
-        doc["seller_id"] = str(doc["seller_id"])
-        related.append(doc)
-    listing["related_items"] = related
-    
+    related = (await session.execute(
+        select(Listing).where(Listing.category == obj.category, Listing.status == "active", Listing.id != listing_id)
+        .limit(6)
+    )).scalars().all()
+    listing["related_items"] = to_dicts(related)
+
     # Get seller info
-    seller = await db.users.find_one({"_id": ObjectId(listing["seller_id"])})
+    seller = await session.get(User, obj.seller_id)
     if seller:
         listing["seller_info"] = {
-            "full_name": seller["full_name"],
-            "city": seller["city"],
-            "seller_rating": seller.get("seller_rating", 0),
-            "total_ratings": seller.get("total_ratings", 0),
-            "positive_percentage": calculate_positive_percentage(seller),
-            "verification_badge": seller.get("verification_badge", False),
-            "total_sales": seller.get("total_sales", 0),
-            "member_since": seller.get("created_at")
+            "full_name": seller.full_name,
+            "city": seller.city,
+            "seller_rating": seller.seller_rating or 0,
+            "total_ratings": seller.total_ratings or 0,
+            "positive_percentage": calculate_positive_percentage(
+                {"total_ratings": seller.total_ratings or 0, "positive_ratings": seller.positive_ratings or 0}),
+            "verification_badge": seller.verification_badge,
+            "total_sales": seller.total_sales or 0,
+            "member_since": seller.created_at.isoformat() if seller.created_at else None
         }
-    
+
     return listing
+
 
 # Relist Item
 @router.post("/listings/{listing_id}/relist")
-async def relist_item(listing_id: str, duration_days: int = 7, user: dict = Depends(get_current_user)):
-    try:
-        listing = await db.listings.find_one({"_id": ObjectId(listing_id)})
-    except:
-        raise HTTPException(status_code=404, detail="Listing not found")
-    
+async def relist_item(listing_id: str, duration_days: int = 7, user: dict = Depends(get_current_user),
+                      session: AsyncSession = Depends(get_session)):
+    listing = await session.get(Listing, listing_id)
     if not listing:
         raise HTTPException(status_code=404, detail="Listing not found")
-    
-    if str(listing["seller_id"]) != user["_id"]:
+
+    if listing.seller_id != user["_id"]:
         raise HTTPException(status_code=403, detail="Not authorized")
-    
-    if listing["status"] not in ["ended", "unsold"]:
+
+    if listing.status not in ["ended", "unsold"]:
         raise HTTPException(status_code=400, detail="Can only relist ended or unsold items")
-    
-    end_time = datetime.now(timezone.utc) + timedelta(days=duration_days)
-    
-    await db.listings.update_one(
-        {"_id": ObjectId(listing_id)},
-        {
-            "$set": {
-                "status": "pending",
-                "start_time": datetime.now(timezone.utc).isoformat(),
-                "end_time": end_time.isoformat(),
-                "current_bid": listing["starting_bid"],
-                "bid_count": 0,
-                "highest_bidder_id": None,
-                "highest_bidder_name": None,
-                "highest_bidder_max_bid": None,
-                "reserve_met": False if listing.get("reserve_price") else True,
-                "winner_id": None,
-                "sold_price": None
-            }
-        }
-    )
-    
+
+    now = datetime.now(timezone.utc)
+    listing.status = "pending"
+    listing.start_time = now
+    listing.end_time = now + timedelta(days=duration_days)
+    listing.current_bid = listing.starting_bid
+    listing.bid_count = 0
+    listing.highest_bidder_id = None
+    listing.highest_bidder_name = None
+    listing.highest_bidder_max_bid = None
+    listing.reserve_met = False if listing.reserve_price else True
+    listing.winner_id = None
+    listing.sold_price = None
+    await session.commit()
+
     return {"message": "Item relisted for approval"}
+
 
 # Reporting
 @router.post("/listings/{listing_id}/report")
-async def report_listing(listing_id: str, report: ReportCreate, user: dict = Depends(get_current_user)):
-    listing = await db.listings.find_one({"_id": ObjectId(listing_id)})
+async def report_listing(listing_id: str, report: ReportCreate, user: dict = Depends(get_current_user),
+                         session: AsyncSession = Depends(get_session)):
+    listing = await session.get(Listing, listing_id)
     if not listing:
         raise HTTPException(status_code=404, detail="Listing not found")
-    
-    report_doc = {
-        "listing_id": listing_id,
-        "listing_title": listing["title"],
-        "reporter_id": user["_id"],
-        "reporter_email": user["email"],
-        "reason": report.reason,
-        "description": report.description,
-        "status": "pending",
-        "created_at": datetime.now(timezone.utc).isoformat()
-    }
-    await db.reports.insert_one(report_doc)
-    
+
+    session.add(Report(
+        listing_id=listing_id,
+        listing_title=listing.title,
+        reporter_id=user["_id"],
+        reporter_email=user["email"],
+        reason=report.reason,
+        description=report.description,
+        status="pending",
+    ))
+    await session.commit()
+
     return {"message": "Report submitted"}
