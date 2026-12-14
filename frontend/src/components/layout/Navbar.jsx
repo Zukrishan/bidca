@@ -53,7 +53,7 @@ export default function Navbar() {
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
           <Link to="/" className="flex items-center flex-shrink-0" data-testid="logo-link">
-            <img src="/logo_bidca.jpeg" alt="BidCa.ca" className="h-12" />
+            <img src="/logo_bidca.png" alt="BidCa.ca" className="h-10 sm:h-12 w-auto" />
           </Link>
 
           {/* Search Bar - Desktop */}

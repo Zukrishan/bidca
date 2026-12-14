@@ -4,7 +4,6 @@ import { useAuth, API, formatApiErrorDetail } from "../App";
 import Navbar from "../components/layout/Navbar";
 import axios from "axios";
 import {
-  Gavel,
   EnvelopeSimple,
   Lock,
   User,
@@ -96,13 +95,8 @@ export default function Register() {
         <div className="w-full max-w-md">
           {/* Header */}
           <div className="text-center mb-8">
-            <div className="inline-flex items-center gap-2 mb-4">
-              <Gavel className="h-10 w-10 text-primary" weight="fill" />
-              <span className="font-heading font-bold text-2xl">
-                <span className="text-primary">Bid</span>
-                <span className="text-secondary">Ca</span>
-                <span className="text-muted-foreground">.ca</span>
-              </span>
+            <div className="flex justify-center mb-4">
+              <img src="/logo_bidca.png" alt="BidCa.ca" className="h-16 w-auto" />
             </div>
             <h1 className="font-heading text-2xl font-bold" data-testid="register-title">
               Create Your Account

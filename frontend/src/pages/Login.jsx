@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth, formatApiErrorDetail } from "../App";
 import Navbar from "../components/layout/Navbar";
-import { Gavel, EnvelopeSimple, Lock, ArrowRight } from "@phosphor-icons/react";
+import { EnvelopeSimple, Lock, ArrowRight } from "@phosphor-icons/react";
 import { toast } from "sonner";
 
 export default function Login() {
@@ -39,13 +39,8 @@ export default function Login() {
         <div className="w-full max-w-md">
           {/* Header */}
           <div className="text-center mb-8">
-            <div className="inline-flex items-center gap-2 mb-4">
-              <Gavel className="h-10 w-10 text-primary" weight="fill" />
-              <span className="font-heading font-bold text-2xl">
-                <span className="text-primary">Bid</span>
-                <span className="text-secondary">Ca</span>
-                <span className="text-muted-foreground">.ca</span>
-              </span>
+            <div className="flex justify-center mb-4">
+              <img src="/logo_bidca.png" alt="BidCa.ca" className="h-16 w-auto" />
             </div>
             <h1 className="font-heading text-2xl font-bold" data-testid="login-title">
               Welcome Back

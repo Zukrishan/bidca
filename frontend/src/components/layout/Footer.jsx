@@ -10,7 +10,7 @@ export default function Footer() {
           {/* Brand */}
           <div className="col-span-1 md:col-span-2">
             <div className="flex items-center gap-2 mb-4">
-              <img src="/logo_bidca.jpeg" alt="BidCa.ca" className="h-10 brightness-0 invert" />
+              <div className="bg-white rounded-md px-3 py-2"><img src="/logo_bidca.png" alt="BidCa.ca" className="h-10 w-auto" /></div>
             </div>
             <p className="text-gray-400 text-sm mb-4 max-w-sm">
               British Columbia's trusted local auction platform. Buy and sell with confidence in your community.
@@ -74,8 +74,19 @@ export default function Footer() {
           <p className="text-gray-500 text-sm">
             © {new Date().getFullYear()} BidCa.ca. All rights reserved.
           </p>
-          <p className="text-gray-500 text-sm">
+          <p className="text-gray-500 text-sm text-center sm:text-right">
             Made with pride in British Columbia 🍁
+            <span className="mx-2 text-gray-700">·</span>
+            Designed &amp; developed by{" "}
+            <a
+              href="https://www.clsidea.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-gray-300 hover:text-white font-semibold"
+              data-testid="footer-clsidea"
+            >
+              CLS IDEA
+            </a>
           </p>
         </div>
       </div>

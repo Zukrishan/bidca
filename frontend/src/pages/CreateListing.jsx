@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth, API, formatApiErrorDetail, formatCAD } from "../App";
+import { useAuth, API, formatApiErrorDetail, formatCAD, uploadImage } from "../App";
 import Navbar from "../components/layout/Navbar";
 import Footer from "../components/layout/Footer";
 import axios from "axios";
@@ -26,6 +26,7 @@ export default function CreateListing() {
   const [cities, setCities] = useState([]);
   const [loading, setLoading] = useState(false);
   const [images, setImages] = useState([]);
+  const [uploading, setUploading] = useState(false);
   const [step, setStep] = useState(1);
 
   const [formData, setFormData] = useState({
@@ -69,15 +70,30 @@ export default function CreateListing() {
     }
   };
 
-  const handleImageUpload = (e) => {
+  const handleImageUpload = async (e) => {
     const files = Array.from(e.target.files);
+    e.target.value = "";
     if (images.length + files.length > 10) {
       toast.error("Maximum 10 images allowed");
       return;
     }
-    const newImages = files.map((file) => URL.createObjectURL(file));
-    setImages([...images, ...newImages]);
-    toast.info("Images added (MOCK - requires Cloudinary credentials)");
+    setUploading(true);
+    try {
+      const uploaded = [];
+      for (const file of files) {
+        try {
+          uploaded.push(await uploadImage(file, "listing"));
+        } catch (error) {
+          toast.error(`${file.name}: ${formatApiErrorDetail(error.response?.data?.detail) || "upload failed"}`);
+        }
+      }
+      if (uploaded.length) {
+        setImages((prev) => [...prev, ...uploaded]);
+        toast.success(`${uploaded.length} image${uploaded.length > 1 ? "s" : ""} uploaded`);
+      }
+    } finally {
+      setUploading(false);
+    }
   };
 
   const removeImage = (index) => {
@@ -236,16 +252,17 @@ export default function CreateListing() {
                     ))}
                     
                     {images.length < 10 && (
-                      <label className="aspect-square border-2 border-dashed border-border flex flex-col items-center justify-center cursor-pointer hover:border-primary transition-colors">
+                      <label className={`aspect-square border-2 border-dashed ${uploading ? "pointer-events-none opacity-60" : ""} border-border flex flex-col items-center justify-center cursor-pointer hover:border-primary transition-colors`}>
                         <input
                           type="file"
                           accept="image/*"
                           multiple
                           onChange={handleImageUpload}
+                          disabled={uploading}
                           className="hidden"
                         />
                         <Camera className="h-6 w-6 text-muted-foreground mb-1" />
-                        <span className="text-xs text-muted-foreground">Add</span>
+                        <span className="text-xs text-muted-foreground">{uploading ? "Uploading..." : "Add"}</span>
                       </label>
                     )}
                   </div>
