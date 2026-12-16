@@ -13,6 +13,7 @@ from app.deps import get_current_user
 from app.email import send_email
 from app.models import Listing, SavedSearch, SniperBid, User, Watchlist, default_email_prefs
 from app.pg import get_session
+from app.routers.auth import clear_auth_cookies
 from app.schemas import ContactMessage, DeleteAccount, ProfileUpdate
 from app.security import hash_password, verify_password
 from app.serialize import to_dict
@@ -93,8 +94,7 @@ async def delete_me(body: DeleteAccount, response: Response, user: dict = Depend
             update(Listing).where(Listing.id.in_(watched)).values(watchers_count=Listing.watchers_count - 1))
     await session.commit()
 
-    response.delete_cookie("access_token", path="/")
-    response.delete_cookie("refresh_token", path="/")
+    clear_auth_cookies(response)
     return {"message": "Account deleted"}
 
 

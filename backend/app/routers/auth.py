@@ -9,7 +9,7 @@ import time
 import os
 import jwt
 
-from app.config import logger, JWT_ALGORITHM, get_jwt_secret, FRONTEND_URL
+from app.config import logger, JWT_ALGORITHM, get_jwt_secret, FRONTEND_URL, COOKIE_SECURE
 from app.email import send_email
 import hashlib
 from pydantic import BaseModel, EmailStr
@@ -29,6 +29,16 @@ from app.realtime import sio, broadcast_bid_update, broadcast_auction_end, send_
 router = APIRouter()
 
 # Auth endpoints
+def set_auth_cookie(response: Response, key: str, value: str, max_age: int) -> None:
+    response.set_cookie(key=key, value=value, httponly=True, secure=COOKIE_SECURE,
+                        samesite="lax", max_age=max_age, path="/")
+
+
+def clear_auth_cookies(response: Response) -> None:
+    for key in ("access_token", "refresh_token"):
+        response.delete_cookie(key, path="/", httponly=True, secure=COOKIE_SECURE, samesite="lax")
+
+
 @router.post("/auth/register")
 async def register(user_data: UserRegister, response: Response, session: AsyncSession = Depends(get_session)):
     email = user_data.email.lower()
@@ -63,8 +73,8 @@ async def register(user_data: UserRegister, response: Response, session: AsyncSe
     access_token = create_access_token(user_id, email)
     refresh_token = create_refresh_token(user_id)
     
-    response.set_cookie(key="access_token", value=access_token, httponly=True, secure=False, samesite="lax", max_age=3600, path="/")
-    response.set_cookie(key="refresh_token", value=refresh_token, httponly=True, secure=False, samesite="lax", max_age=604800, path="/")
+    set_auth_cookie(response, "access_token", access_token, 3600)
+    set_auth_cookie(response, "refresh_token", refresh_token, 604800)
     
     return {
         "id": user_id,
@@ -121,8 +131,8 @@ async def login(credentials: UserLogin, response: Response, session: AsyncSessio
     access_token = create_access_token(user_id, email)
     refresh_token = create_refresh_token(user_id)
     
-    response.set_cookie(key="access_token", value=access_token, httponly=True, secure=False, samesite="lax", max_age=3600, path="/")
-    response.set_cookie(key="refresh_token", value=refresh_token, httponly=True, secure=False, samesite="lax", max_age=604800, path="/")
+    set_auth_cookie(response, "access_token", access_token, 3600)
+    set_auth_cookie(response, "refresh_token", refresh_token, 604800)
     
     return {
         "id": user_id,
@@ -153,8 +163,7 @@ async def increment_login_attempts(identifier: str, session: AsyncSession) -> in
 
 @router.post("/auth/logout")
 async def logout(response: Response):
-    response.delete_cookie("access_token", path="/")
-    response.delete_cookie("refresh_token", path="/")
+    clear_auth_cookies(response)
     return {"message": "Logged out successfully"}
 
 @router.get("/auth/me")
@@ -174,7 +183,7 @@ async def refresh_token(request: Request, response: Response, session: AsyncSess
         if not user or user.deleted_at is not None:
             raise HTTPException(status_code=401, detail="User not found")
         access_token = create_access_token(user.id, user.email)
-        response.set_cookie(key="access_token", value=access_token, httponly=True, secure=False, samesite="lax", max_age=3600, path="/")
+        set_auth_cookie(response, "access_token", access_token, 3600)
         return {"message": "Token refreshed"}
     except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="Invalid refresh token")
