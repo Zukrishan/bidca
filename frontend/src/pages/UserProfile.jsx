@@ -10,12 +10,14 @@ import EmptyState from "../components/bidca/EmptyState";
 import Spinner from "../components/bidca/Spinner";
 import { formatDate, maskName } from "../lib/format";
 
+import usePageTitle from "../hooks/usePageTitle";
 const initials = (name = "") =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join("") || "U";
 
 export default function UserProfile() {
   const { id } = useParams();
   const [profile, setProfile] = useState(null);
+  usePageTitle(profile?.full_name ? `${profile.full_name} on BidCa` : undefined);
   const [feedback, setFeedback] = useState([]);
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);

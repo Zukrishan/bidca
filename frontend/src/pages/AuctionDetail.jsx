@@ -14,6 +14,7 @@ import AuctionBidPanel from "../components/bidca/AuctionBidPanel";
 import { ConfirmDialog, ReportDialog } from "../components/bidca/AuctionDialogs";
 import { formatDate, formatRelative, maskName } from "../lib/format";
 
+import usePageTitle from "../hooks/usePageTitle";
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || window.location.origin;
 const COND = { new: "New", like_new: "Like new", good: "Good", fair: "Fair", poor: "For parts" };
 const initials = (n) => (n || "?").split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
@@ -26,6 +27,7 @@ export default function AuctionDetail() {
   const socketRef = useRef(null);
 
   const [listing, setListing] = useState(null);
+  usePageTitle(listing?.title);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState(false);

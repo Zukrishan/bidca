@@ -11,6 +11,7 @@ import Field from "../components/bidca/Field";
 import Spinner from "../components/bidca/Spinner";
 import { formatDate } from "../lib/format";
 
+import usePageTitle from "../hooks/usePageTitle";
 const RATINGS = [
   ["positive", "Positive", ThumbsUp],
   ["neutral", "Neutral", Minus],
@@ -21,6 +22,7 @@ const card = "rounded-[20px] border border-line p-6 sm:p-7";
 const initials = (n) => (n || "?").split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
 
 export default function Checkout() {
+  usePageTitle("Your purchase");
   const { transactionId } = useParams();
   const { user } = useAuth();
   const [t, setT] = useState(null);

@@ -1,0 +1,13 @@
+User-agent: *
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /seller
+Disallow: /settings
+Disallow: /notifications
+Disallow: /watchlist
+Disallow: /purchases/
+Disallow: /verification
+Disallow: /create-listing
+Disallow: /reset-password
+
+Sitemap: https://bidca.ca/sitemap.xml

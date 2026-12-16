@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, lazy, Suspense } from "react";
 import "@/App.css";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import axios from "axios";
@@ -6,28 +6,29 @@ import { Toaster } from "sonner";
 
 // Pages
 import Home from "./pages/Home";
-import Login from "./pages/Login";
-import Register from "./pages/Register";
-import Dashboard from "./pages/Dashboard";
-import CreateListing from "./pages/CreateListing";
-import AuctionDetail from "./pages/AuctionDetail";
-import BrowseAuctions from "./pages/BrowseAuctions";
-import Verification from "./pages/Verification";
-import AdminPanel from "./pages/AdminPanel";
-import SellerDashboard from "./pages/SellerDashboard";
-import Watchlist from "./pages/Watchlist";
-import UserProfile from "./pages/UserProfile";
-import ForgotPassword from "./pages/ForgotPassword";
-import ResetPassword from "./pages/ResetPassword";
-import Notifications from "./pages/Notifications";
-import Checkout from "./pages/Checkout";
-import Settings from "./pages/Settings";
-import HowItWorks from "./pages/HowItWorks";
-import Safety from "./pages/Safety";
-import Contact from "./pages/Contact";
-import Legal from "./pages/Legal";
-import NotFound from "./pages/NotFound";
+const Login = lazy(() => import("./pages/Login"));
+const Register = lazy(() => import("./pages/Register"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const CreateListing = lazy(() => import("./pages/CreateListing"));
+const AuctionDetail = lazy(() => import("./pages/AuctionDetail"));
+const BrowseAuctions = lazy(() => import("./pages/BrowseAuctions"));
+const Verification = lazy(() => import("./pages/Verification"));
+const AdminPanel = lazy(() => import("./pages/AdminPanel"));
+const SellerDashboard = lazy(() => import("./pages/SellerDashboard"));
+const Watchlist = lazy(() => import("./pages/Watchlist"));
+const UserProfile = lazy(() => import("./pages/UserProfile"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const Notifications = lazy(() => import("./pages/Notifications"));
+const Checkout = lazy(() => import("./pages/Checkout"));
+const Settings = lazy(() => import("./pages/Settings"));
+const HowItWorks = lazy(() => import("./pages/HowItWorks"));
+const Safety = lazy(() => import("./pages/Safety"));
+const Contact = lazy(() => import("./pages/Contact"));
+const Legal = lazy(() => import("./pages/Legal"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 import Spinner from "./components/bidca/Spinner";
+import usePageTitle from "./hooks/usePageTitle";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || window.location.origin;
 export const API = `${BACKEND_URL}/api`;
@@ -151,13 +152,41 @@ function ScrollToTop() {
   return null;
 }
 
+// Titles for routes whose page does not set its own (detail pages call usePageTitle themselves)
+const ROUTE_TITLES = {
+  "/": "", "/login": "Sign in", "/register": "Create your account", "/auctions": "Browse auctions",
+  "/forgot-password": "Forgot password", "/reset-password": "Choose a new password", "/how-it-works": "How it works",
+  "/safety": "Buying and selling safely", "/contact": "Contact us", "/terms": "Terms of service", "/privacy": "Privacy policy",
+  "/dashboard": "My bids", "/seller": "Listings and offers", "/watchlist": "Watchlist", "/create-listing": "Sell an item",
+  "/verification": "Verify your identity", "/admin": "Admin", "/notifications": "Notifications", "/settings": "Settings",
+};
+const DYNAMIC = /^\/(auctions|users|purchases|listings)\/./;
+
+function RouteTitle() {
+  const { pathname } = useLocation();
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  const known = Object.prototype.hasOwnProperty.call(ROUTE_TITLES, path);
+  usePageTitle(known ? ROUTE_TITLES[path] : DYNAMIC.test(path) ? undefined : "Page not found");
+  return null;
+}
+
+function PageFallback() {
+  return (
+    <div className="flex min-h-[60vh] items-center justify-center" role="status" aria-label="Loading">
+      <Spinner />
+    </div>
+  );
+}
+
 // App Component
 function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
         <ScrollToTop />
+        <RouteTitle />
         <Toaster position="top-right" richColors />
+        <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
@@ -254,6 +283,7 @@ function App() {
           />
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </Suspense>
       </AuthProvider>
     </BrowserRouter>
   );

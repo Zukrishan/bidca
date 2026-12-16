@@ -11,6 +11,7 @@ import Spinner from "../components/bidca/Spinner";
 import EmptyState from "../components/bidca/EmptyState";
 import Countdown from "../components/bidca/Countdown";
 
+import usePageTitle from "../hooks/usePageTitle";
 const CONDITIONS = [
   ["new", "New"], ["like_new", "Like new"], ["good", "Good"], ["fair", "Fair"], ["poor", "Poor"],
 ];
@@ -38,6 +39,7 @@ function Money({ label, hint, error, value, onChange, disabled, required, id }) 
 }
 
 export default function CreateListing({ mode = "create" }) {
+  usePageTitle(mode === "edit" ? "Edit listing" : "Sell an item");
   const isEdit = mode === "edit";
   const { id } = useParams();
   const { user, loading: authLoading } = useAuth();

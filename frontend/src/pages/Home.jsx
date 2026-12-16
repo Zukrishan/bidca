@@ -10,6 +10,7 @@ import Price from "../components/bidca/Price";
 import Section from "../components/bidca/Section";
 import EmptyState from "../components/bidca/EmptyState";
 import { withId, GridSkeleton, InlineError } from "../components/bidca/HomeParts";
+import { HeroVisual, TrustStrip, Regions, LaunchPanel, Reveal } from "../components/bidca/HomeSections";
 
 const STEPS = [
   ["01", "List it in minutes", "Photos, a starting bid and an optional reserve or Buy It Now price. An admin reviews every listing before it goes live."],
@@ -33,7 +34,7 @@ function Hero({ featured, keywords }) {
   const lot = featured && withId(featured);
   return (
     <section className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-10 px-5 pb-12 pt-10 sm:gap-14 sm:px-8 sm:pb-14 sm:pt-[72px]">
-      <div className="min-w-0 flex-[1_1_480px]">
+      <div className="hero-rise min-w-0 flex-[1_1_480px]">
         <p className="mb-5 text-[13px] font-semibold uppercase tracking-[0.14em] text-red">British Columbia's auction house</p>
         <h1 className="m-0 font-display text-[44px] font-extrabold leading-[0.98] tracking-[-0.035em] text-ink sm:text-[76px]">Bid local.<br />Win something good.</h1>
         <p className="mt-6 max-w-[520px] text-[17px] leading-[1.55] text-ink-2 sm:text-[19px]">Guitars from Kelowna, cameras from Burnaby, a walnut armchair from down the road. Set your max bid once and BidCa bids for you, one increment at a time.</p>
@@ -50,7 +51,7 @@ function Hero({ featured, keywords }) {
           </div>
         )}
       </div>
-      <div className="min-w-0 flex-[1_1_380px]">
+      <div className="hero-rise min-w-0 flex-[1_1_380px]">
         {lot ? (
           <Link to={`/auctions/${lot._id}`} className="group block text-ink hover:text-ink" data-testid="hero-featured">
             <div className="relative aspect-[4/4.4] overflow-hidden rounded-[20px] bg-wash">
@@ -72,7 +73,7 @@ function Hero({ featured, keywords }) {
             </div>
           </Link>
         ) : (
-          <div className="aspect-[4/4.4] rounded-[20px] bg-wash" aria-hidden="true" />
+          <HeroVisual />
         )}
       </div>
     </section>
@@ -89,14 +90,17 @@ export default function Home() {
   const categories = cats.data?.categories ? Object.entries(cats.data.categories) : [];
   const endingList = (ending.data?.listings || []).slice(0, 4);
   const popularList = popular.data?.listings || [];
+  const nothingLive = !ending.loading && !popular.loading && !ending.error && !popular.error
+    && endingList.length === 0 && popularList.length === 0;
 
   return (
     <div className="min-h-screen bg-white text-ink" data-testid="home-page">
       <Navbar />
       <main>
         <Hero featured={featured.data?.listings?.[0]} keywords={kw.data?.keywords || []} />
+        <TrustStrip />
 
-        <div className="mx-auto max-w-[1280px] px-5 pb-12 pt-4 sm:px-8 sm:pb-16">
+        <div className="mx-auto max-w-[1280px] px-5 pb-12 pt-14 sm:px-8 sm:pb-16 sm:pt-[72px]">
           <Section title="Shop by category" to="/auctions" linkLabel="All categories">
             {cats.error ? <InlineError onRetry={cats.reload} /> : (
               <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-[repeat(auto-fill,minmax(190px,1fr))]">
@@ -115,40 +119,54 @@ export default function Home() {
           </Section>
         </div>
 
-        <div className="border-y border-[#efefed] bg-surface">
-          <div className="mx-auto max-w-[1280px] px-5 py-12 sm:px-8 sm:py-14">
-            <Section title="Ending soon" to="/auctions?sort=ending_soonest">
-              {ending.error ? <InlineError onRetry={ending.reload} /> : ending.loading ? <GridSkeleton /> : endingList.length === 0 ? (
-                <EmptyState title="Nothing ending in the next few hours" description="Check back soon, or browse everything that is live." action={<Link to="/auctions" className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-white hover:text-white">Browse auctions</Link>} />
+        {nothingLive ? (
+          <div className="mx-auto max-w-[1280px] px-5 pb-12 sm:px-8 sm:pb-16">
+            <LaunchPanel />
+          </div>
+        ) : (
+          <>
+          <div className="border-y border-[#efefed] bg-surface">
+            <div className="mx-auto max-w-[1280px] px-5 py-12 sm:px-8 sm:py-14">
+              <Section title="Ending soon" to="/auctions?sort=ending_soonest">
+                {ending.error ? <InlineError onRetry={ending.reload} /> : ending.loading ? <GridSkeleton /> : endingList.length === 0 ? (
+                  <EmptyState title="Nothing ending in the next few hours" description="Check back soon, or browse everything that is live." action={<Link to="/auctions" className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-white hover:text-white">Browse auctions</Link>} />
+                ) : (
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-6 lg:grid-cols-4">
+                    {endingList.map((l) => <LotCard key={l._id} listing={withId(l)} />)}
+                  </div>
+                )}
+              </Section>
+            </div>
+          </div>
+
+          <div className="mx-auto max-w-[1280px] px-5 py-12 sm:px-8 sm:py-16">
+            <Section title="Most bid this week" to="/auctions?sort=most_bids">
+              {popular.error ? <InlineError onRetry={popular.reload} /> : popular.loading ? <GridSkeleton count={6} compact /> : popularList.length === 0 ? (
+                <EmptyState title="No bidding activity yet" description="Be the first to place a bid." />
               ) : (
-                <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-6 lg:grid-cols-4">
-                  {endingList.map((l) => <LotCard key={l._id} listing={withId(l)} />)}
+                <div className="grid gap-x-6 gap-y-8 md:grid-cols-2 xl:grid-cols-3">
+                  {popularList.map((l) => <LotCard key={l._id} listing={withId(l)} variant="compact" />)}
                 </div>
               )}
             </Section>
           </div>
-        </div>
+          </>
+        )}
 
-        <div className="mx-auto max-w-[1280px] px-5 py-12 sm:px-8 sm:py-16">
-          <Section title="Most bid this week" to="/auctions?sort=most_bids">
-            {popular.error ? <InlineError onRetry={popular.reload} /> : popular.loading ? <GridSkeleton count={6} compact /> : popularList.length === 0 ? (
-              <EmptyState title="No bidding activity yet" description="Be the first to place a bid." />
-            ) : (
-              <div className="grid gap-x-6 gap-y-8 md:grid-cols-2 xl:grid-cols-3">
-                {popularList.map((l) => <LotCard key={l._id} listing={withId(l)} variant="compact" />)}
-              </div>
-            )}
+        <div className="mx-auto max-w-[1280px] px-5 pb-12 sm:px-8 sm:pb-16">
+          <Section title="Shop across BC" to="/auctions" linkLabel="All of BC">
+            <Regions />
           </Section>
         </div>
 
         <section className="mx-auto max-w-[1280px] px-5 pb-16 sm:px-8 sm:pb-[72px]">
           <div className="grid border-t border-ink md:grid-cols-3">
-            {STEPS.map(([n, t, d]) => (
-              <div key={n} className="pr-7 pt-7">
+            {STEPS.map(([n, t, d], i) => (
+              <Reveal key={n} delay={i * 90} className="pr-7 pt-7">
                 <div className="font-mono text-sm text-red">{n}</div>
                 <h3 className="mb-2 mt-2.5 font-display text-[22px] font-bold">{t}</h3>
                 <p className="m-0 leading-[1.55] text-ink-2">{d}</p>
-              </div>
+              </Reveal>
             ))}
           </div>
         </section>
