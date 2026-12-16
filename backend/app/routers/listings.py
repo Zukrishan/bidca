@@ -25,12 +25,21 @@ def _like(q: str) -> str:
 @router.post("/listings", status_code=201)
 async def create_listing(listing: AuctionCreate, user: dict = Depends(get_current_user),
                          session: AsyncSession = Depends(get_session)):
+    # Fixed price: the price is buy_it_now_price; starting_bid mirrors it and there is no reserve
+    if listing.listing_type == "fixed_price":
+        price = listing.buy_it_now_price or listing.starting_bid
+        if not price or price <= 0:
+            raise HTTPException(status_code=400, detail="Fixed-price listings need a price")
+        listing.starting_bid = listing.buy_it_now_price = price
+        listing.reserve_price = None
+
     # Validate reserve price
     if listing.reserve_price and listing.reserve_price < listing.starting_bid:
         raise HTTPException(status_code=400, detail="Reserve price must be higher than starting bid")
 
     # Validate BIN price
-    if listing.buy_it_now_price and listing.buy_it_now_price <= listing.starting_bid:
+    if (listing.listing_type != "fixed_price" and listing.buy_it_now_price
+            and listing.buy_it_now_price <= listing.starting_bid):
         raise HTTPException(status_code=400, detail="Buy It Now price must be higher than starting bid")
 
     now = datetime.now(timezone.utc)
@@ -139,7 +148,16 @@ async def edit_listing(listing_id: str, edit: ListingEdit, user: dict = Depends(
         float(obj.buy_it_now_price) if obj.buy_it_now_price is not None else None)
     if reserve and reserve < starting:
         await fail(400, "Reserve price must be higher than starting bid")
-    if bin_price and bin_price <= starting:
+    fixed = data.get("listing_type", obj.listing_type) == "fixed_price"
+    if fixed:
+        price = data.get("buy_it_now_price") or data.get("starting_bid") or bin_price or starting
+        if not price or price <= 0:
+            await fail(400, "Fixed-price listings need a price")
+        if any(k in data for k in ("starting_bid", "buy_it_now_price", "listing_type")):
+            data["starting_bid"] = data["buy_it_now_price"] = price
+        if reserve:
+            data["reserve_price"] = None
+    elif bin_price and bin_price <= starting:
         await fail(400, "Buy It Now price must be higher than starting bid")
 
     content_changed = any(k in data and data[k] != getattr(obj, k)

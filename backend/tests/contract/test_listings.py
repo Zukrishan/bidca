@@ -291,3 +291,17 @@ def test_report_listing_errors(shared_listing, buyer1, anon):
     assert buyer1.post(f"/api/listings/{shared_listing['_id']}/report", json={"reason": "a"}).status_code == 422
     r = buyer1.post("/api/listings/" + "0" * 24 + "/report", json={"reason": "a", "description": "b"})
     assert r.status_code == 404 and r.json()["detail"] == "Listing not found"
+
+
+def test_fixed_price_create_like_the_form(seller):
+    # The sell form sends starting_bid == buy_it_now_price for fixed price
+    lst = create_listing(seller, listing_type="fixed_price", starting_bid=250, buy_it_now_price=250,
+                         reserve_price=100, accepts_best_offer=True)
+    assert lst["listing_type"] == "fixed_price"
+    assert lst["buy_it_now_price"] == 250 and lst["current_bid"] == 250
+    assert lst["reserve_price"] is None and lst["accepts_best_offer"] is True
+
+
+def test_fixed_price_from_starting_bid_is_buyable(seller):
+    lst = create_listing(seller, listing_type="fixed_price", starting_bid=40)
+    assert lst["buy_it_now_price"] == 40 and lst["current_bid"] == 40
