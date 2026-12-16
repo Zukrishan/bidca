@@ -11,6 +11,7 @@ import jwt
 
 from app.config import logger, JWT_ALGORITHM, get_jwt_secret, FRONTEND_URL, COOKIE_SECURE
 from app.email import send_email
+from app.email_templates import render_email
 import hashlib
 from pydantic import BaseModel, EmailStr
 from app.pg import get_session
@@ -266,12 +267,14 @@ async def forgot_password(body: ForgotPasswordRequest, session: AsyncSession = D
     session.add(PasswordResetToken(user_id=user.id, token_hash=_hash_token(raw), expires_at=now + RESET_TOKEN_TTL))
     await session.commit()
     link = f"{FRONTEND_URL}/reset-password?token={raw}"
-    await send_email(
-        email,
-        "Reset your BidCa password",
-        f"We received a request to reset your BidCa password.\n\nUse this link within 1 hour:\n{link}\n\nIf you did not request this, you can ignore this email.",
-        f'<p>We received a request to reset your BidCa password.</p><p><a href="{link}">Reset your password</a> (valid for 1 hour).</p><p>If you did not request this, you can ignore this email.</p>',
+    text, html = render_email(
+        "Reset your password",
+        ["We received a request to reset your BidCa password. The link below works once, for the next hour."],
+        "Choose a new password",
+        link,
+        footnote="If you did not ask for this, you can ignore this email. Your password stays the same.",
     )
+    await send_email(email, "Reset your BidCa password", text, html)
     return generic
 
 @router.post("/auth/reset-password")
