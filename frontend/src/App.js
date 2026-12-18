@@ -22,12 +22,15 @@ const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Notifications = lazy(() => import("./pages/Notifications"));
 const Checkout = lazy(() => import("./pages/Checkout"));
 const Settings = lazy(() => import("./pages/Settings"));
+const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
+const Welcome = lazy(() => import("./pages/Welcome"));
 const HowItWorks = lazy(() => import("./pages/HowItWorks"));
 const Safety = lazy(() => import("./pages/Safety"));
 const Contact = lazy(() => import("./pages/Contact"));
 const Legal = lazy(() => import("./pages/Legal"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 import Spinner from "./components/bidca/Spinner";
+import VerifyEmailBanner from "./components/bidca/VerifyEmailBanner";
 import usePageTitle from "./hooks/usePageTitle";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || window.location.origin;
@@ -56,8 +59,12 @@ export const useAuth = () => {
 };
 
 // Format API error helper
+export const EMAIL_UNVERIFIED_DETAIL = "Please confirm your email address first.";
+
 export function formatApiErrorDetail(detail) {
   if (detail == null) return "Something went wrong. Please try again.";
+  // The server blocks bids, offers, listings, ratings and reports until the email is confirmed; point to the banner
+  if (detail === EMAIL_UNVERIFIED_DETAIL) return `${detail} Use the banner at the top of the page to get a new link.`;
   if (typeof detail === "string") return detail;
   if (Array.isArray(detail))
     return detail.map((e) => (e && typeof e.msg === "string" ? e.msg : JSON.stringify(e))).filter(Boolean).join(" ");
@@ -158,7 +165,7 @@ const ROUTE_TITLES = {
   "/forgot-password": "Forgot password", "/reset-password": "Choose a new password", "/how-it-works": "How it works",
   "/safety": "Buying and selling safely", "/contact": "Contact us", "/terms": "Terms of service", "/privacy": "Privacy policy",
   "/dashboard": "My bids", "/seller": "Listings and offers", "/watchlist": "Watchlist", "/create-listing": "Sell an item",
-  "/verification": "Verify your identity", "/admin": "Admin", "/notifications": "Notifications", "/settings": "Settings",
+  "/verification": "Verify your identity", "/verify-email": "Confirm your email", "/welcome": "Welcome", "/admin": "Admin", "/notifications": "Notifications", "/settings": "Settings",
 };
 const DYNAMIC = /^\/(auctions|users|purchases|listings)\/./;
 
@@ -186,6 +193,7 @@ function App() {
         <ScrollToTop />
         <RouteTitle />
         <Toaster position="top-right" richColors />
+        <VerifyEmailBanner />
         <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route path="/" element={<Home />} />
@@ -199,6 +207,7 @@ function App() {
           <Route path="/how-it-works" element={<HowItWorks />} />
           <Route path="/safety" element={<Safety />} />
           <Route path="/contact" element={<Contact />} />
+          <Route path="/verify-email" element={<VerifyEmail />} />
           <Route path="/terms" element={<Legal doc="terms" />} />
           <Route path="/privacy" element={<Legal doc="privacy" />} />
           <Route
@@ -262,6 +271,14 @@ function App() {
             element={
               <ProtectedRoute>
                 <Checkout />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/welcome"
+            element={
+              <ProtectedRoute>
+                <Welcome />
               </ProtectedRoute>
             }
           />

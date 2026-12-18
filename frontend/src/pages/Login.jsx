@@ -29,7 +29,7 @@ export default function Login() {
     } catch (err) {
       if (err.response?.status === 429) {
         setLocked(true);
-        setError("Too many attempts. Try again in 15 minutes or reset your password.");
+        setError(`${formatApiErrorDetail(err.response?.data?.detail)} You can also reset your password.`);
       } else {
         setError(formatApiErrorDetail(err.response?.data?.detail) || err.message);
       }

@@ -7,7 +7,7 @@ const BUY = [
   ["01", "Find something", "Browse by category or search. Save a search to hear about new matches."],
   ["02", "Set your max bid", "BidCa bids for you, one increment at a time, only as high as needed to keep you in front."],
   ["03", "Or skip the wait", "Use Buy It Now when it is offered, make an offer, or schedule a snipe for the final seconds."],
-  ["04", "Win, pay, collect", "Arrange pickup or BC shipping with the seller, pay them directly, then leave feedback."],
+  ["04", "Win, arrange, collect", "Agree pickup or delivery with the seller and pay them directly. BidCa does not handle payment. Then rate the exchange."],
 ];
 const SELL = [
   ["01", "List for free", "Add up to 10 photos, a starting bid, and optionally a reserve and Buy It Now price."],
@@ -16,9 +16,9 @@ const SELL = [
   ["04", "Hand it over", "The highest bid at the end wins. You both get each other’s contact details."],
 ];
 const FAQ = [
-  ["Who can use BidCa?", "Anyone who lives in British Columbia. You will need a BC postal code to register."],
+  ["Who can use BidCa?", "Anyone who is 19 or older and lives in British Columbia. You need a BC postal code to register, and you confirm your email address before you can bid or sell."],
   ["What does it cost?", "Nothing right now. There are no listing fees and no final value fees."],
-  ["Does BidCa handle payment?", "No. Buyer and seller arrange payment and pickup or shipping directly after the sale."],
+  ["Does BidCa handle payment?", "No. BidCa is a listing and matching service. We do not process payments, hold money or act as escrow. The buyer and seller arrange payment and pickup or shipping directly, and each exchange is an agreement between the two of them."],
   ["What is a reserve price?", "The lowest price a seller will accept. It stays hidden; buyers only see whether it has been met. If it is not met, the item does not sell."],
   ["How does sniping work?", "Schedule a bid and BidCa places it a few seconds before the auction closes, so nobody has time to respond."],
   ["Why do sellers need ID verification?", "A government ID and selfie are checked by an admin before you can sell, which helps keep buyers safe."],

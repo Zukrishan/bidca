@@ -24,6 +24,7 @@ export default function Register() {
   const [f, setF] = useState({ full_name: "", email: "", password: "", city: "", postal_code: "" });
   const [cities, setCities] = useState([]);
   const [agree, setAgree] = useState(false);
+  const [adult, setAdult] = useState(false);
   const [errors, setErrors] = useState({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -45,6 +46,7 @@ export default function Register() {
     if (!f.city) errs.city = "Select your city.";
     const postal = f.postal_code.toUpperCase().trim();
     if (!POSTAL_RE.test(postal)) errs.postal_code = "Use a BC postal code like V6B 1A1.";
+    if (!adult) errs.adult = "You must be 19 or older to use BidCa.";
     if (!agree) errs.agree = "Please accept the Terms and Privacy Policy.";
     setErrors(errs);
     if (Object.keys(errs).length) return;
@@ -53,9 +55,10 @@ export default function Register() {
       await register({
         email: f.email.trim(), password: f.password, full_name: f.full_name.trim(),
         city: f.city, postal_code: postal, province: "British Columbia",
+        age_confirmed: adult, terms_accepted: agree,
       });
-      toast.success("Account created");
-      navigate("/dashboard", { replace: true });
+      toast.success("Account created. Check your email to confirm your address.");
+      navigate("/welcome", { replace: true });
     } catch (err) {
       setError(formatApiErrorDetail(err.response?.data?.detail) || err.message);
     } finally {
@@ -97,13 +100,25 @@ export default function Register() {
             onChange={(e) => setF((p) => ({ ...p, postal_code: e.target.value.toUpperCase() }))}
             error={errors.postal_code} data-testid="register-postal" />
         </div>
-        <div>
-          <label className="flex items-start gap-2.5 text-[13px] leading-snug text-ink-2">
-            <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)}
-              className="mt-0.5 h-[18px] w-[18px] flex-none accent-ink" />
-            <span>I agree to the <Link to="/terms" className="underline">Terms</Link> and <Link to="/privacy" className="underline">Privacy Policy</Link></span>
-          </label>
-          {errors.agree && <p className="mt-1 text-xs text-bad-fg">{errors.agree}</p>}
+        <div className="flex flex-col gap-3">
+          <div>
+            <label className="flex items-start gap-2.5 text-[13px] leading-snug text-ink-2">
+              <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)}
+                aria-invalid={errors.adult ? true : undefined} data-testid="register-age"
+                className="mt-0.5 h-[18px] w-[18px] flex-none accent-ink" />
+              <span>I'm 19 or older <span aria-hidden="true" className="text-red-text">*</span></span>
+            </label>
+            {errors.adult && <p role="alert" className="mt-1 text-xs font-medium text-red-text">{errors.adult}</p>}
+          </div>
+          <div>
+            <label className="flex items-start gap-2.5 text-[13px] leading-snug text-ink-2">
+              <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)}
+                aria-invalid={errors.agree ? true : undefined} data-testid="register-terms"
+                className="mt-0.5 h-[18px] w-[18px] flex-none accent-ink" />
+              <span>I agree to the <Link to="/terms" className="underline">Terms of Service</Link> and <Link to="/privacy" className="underline">Privacy Policy</Link> <span aria-hidden="true" className="text-red-text">*</span></span>
+            </label>
+            {errors.agree && <p role="alert" className="mt-1 text-xs font-medium text-red-text">{errors.agree}</p>}
+          </div>
         </div>
         <button type="submit" disabled={busy} data-testid="register-submit"
           className="inline-flex h-[50px] w-full items-center justify-center rounded-full bg-red text-base font-semibold text-white transition-colors hover:bg-red-text disabled:opacity-50">
