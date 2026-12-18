@@ -78,7 +78,9 @@ export default function CreateListing({ mode = "create" }) {
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
   const setVal = (k, v) => setF((p) => ({ ...p, [k]: v }));
 
-  const verified = user?.verification_badge || user?.verification_status === "verified";
+  // Selling needs a confirmed email (the server enforces it). The ID check only earns the "ID checked" badge.
+  const canSell = user?.email_verified !== false;
+  const idChecked = !!user?.verification_badge;
   const bids = listing?.bid_count || 0;
   const locked = isEdit && bids > 0;
   const isDraft = isEdit && listing?.status === "draft";
@@ -393,12 +395,11 @@ export default function CreateListing({ mode = "create" }) {
             </div>
           </div>
         )}
-        {!isEdit && !verified && (
+        {isNew && !canSell && (
           <div className="mt-5 flex items-start gap-3 rounded-[14px] bg-warn-bg p-4 text-sm leading-relaxed text-warn-fg" data-testid="verify-banner">
             <ShieldAlert size={20} className="mt-0.5 flex-none" aria-hidden="true" />
             <div>
-              <strong>ID verification is required to sell.</strong> You can fill this in now, but listings only go live once your ID is verified.{" "}
-              <Link to="/verification" className="font-semibold underline">Verify your ID</Link>
+              <strong>Confirm your email to sell.</strong> You can fill this in and save a draft now. Use the link we emailed you, then submit it for review.
             </div>
           </div>
         )}
@@ -600,7 +601,7 @@ export default function CreateListing({ mode = "create" }) {
                 </button>
               )}
               <button type="submit" data-testid="submit-listing" aria-describedby={isNew ? "submit-help" : undefined}
-                disabled={saving || uploading || (isNew && (!verified || missing.length > 0 || blockedByLimit))}
+                disabled={saving || uploading || (isNew && (!canSell || missing.length > 0 || blockedByLimit))}
                 className="h-[50px] rounded-xl bg-red px-7 text-base font-semibold text-white hover:bg-red-text disabled:opacity-50">
                 {saving ? "Saving..." : isEdit && !isDraft ? "Save changes" : "Submit for review"}
               </button>
@@ -628,7 +629,7 @@ export default function CreateListing({ mode = "create" }) {
           </div>
           <ul className="m-0 mt-5 list-disc pl-[18px] text-[13px] leading-[1.7] text-ink-2">
             <li>Reserve stays hidden; buyers only see whether it's met.</li>
-            {!verified && <li>Get your Verified badge on every listing. <Link to="/verification" className="underline">Verify ID</Link></li>}
+            {!idChecked && <li>Add an ID check to show the "ID checked" badge on your listings. <Link to="/verification" className="underline">Check my ID</Link></li>}
           </ul>
         </aside>
       </div>

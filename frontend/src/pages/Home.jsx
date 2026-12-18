@@ -15,7 +15,7 @@ import { HeroVisual, TrustStrip, Regions, LaunchPanel, Reveal } from "../compone
 const STEPS = [
   ["01", "List it in minutes", "Photos, a starting bid and an optional reserve or Buy It Now price. An admin reviews every listing before it goes live."],
   ["02", "Bid once, stay ahead", "Enter the most you'd pay. Proxy bidding raises your bid only as far as needed, and we tell you the moment you're outbid."],
-  ["03", "Win and pick up", "When the timer ends the highest bid wins. Arrange pickup or BC shipping with the seller, then leave feedback."],
+  ["03", "Win and meet up", "When the timer ends the highest bid wins. You and the seller agree how to exchange and pay, then rate each other."],
 ];
 
 function useFetch(url) {

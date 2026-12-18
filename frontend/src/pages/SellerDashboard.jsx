@@ -2,8 +2,8 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
 import { toast } from "sonner";
-import { Plus, ImageOff, ShieldAlert, X } from "lucide-react";
-import { API, useAuth, formatApiErrorDetail, formatCAD } from "../App";
+import { Plus, ImageOff, X } from "lucide-react";
+import { API, formatApiErrorDetail, formatCAD } from "../App";
 import AppShell from "../components/layout/AppShell";
 import Countdown from "../components/bidca/Countdown";
 import StatusPill from "../components/bidca/StatusPill";
@@ -70,7 +70,6 @@ function ConfirmDialog({ title, body, confirmLabel, danger, busy, onConfirm, onC
 }
 
 export default function SellerDashboard() {
-  const { user } = useAuth();
   const [stats, setStats] = useState(null);
   const [offers, setOffers] = useState([]);
   const [listings, setListings] = useState([]);
@@ -113,7 +112,6 @@ export default function SellerDashboard() {
     return c;
   }, [listings]);
   const shown = listings.filter((l) => inTab(l, tab));
-  const verified = user?.verification_badge || user?.verification_status === "verified";
   const liveValue = listings.filter((l) => l.status === "active").reduce((a, l) => a + (Number(l.current_bid) || 0), 0);
   const liveBids = listings.filter((l) => l.status === "active").reduce((a, l) => a + (l.bid_count || 0), 0);
 
@@ -208,15 +206,6 @@ export default function SellerDashboard() {
         </div>
       ) : (
         <div data-testid="seller-dashboard-title">
-          {!verified && (
-            <div className="mb-6 flex items-start gap-3 rounded-2xl bg-warn-bg p-4 text-sm leading-relaxed text-warn-fg">
-              <ShieldAlert size={20} className="mt-0.5 flex-none" aria-hidden="true" />
-              <div>
-                <strong>ID verification is required to sell.</strong> Verify your ID so your listings can go live.{" "}
-                <Link to="/verification" className="font-semibold underline">Verify now</Link>
-              </div>
-            </div>
-          )}
 
           {quota && !quota.exempt && (
             <p className={`mb-4 mt-0 text-sm ${quota.remaining === 0 ? "font-semibold text-bad-fg" : "text-ink-2"}`} data-testid="quota-text" role="status">

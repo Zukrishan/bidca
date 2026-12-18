@@ -95,7 +95,7 @@ export default function Verification() {
     <AppShell title="Verify your identity" subtitle="Verified seller">
       <div className="max-w-[1000px]">
         <p className="max-w-[620px] text-[17px] leading-relaxed text-ink-2">
-          Upload a government photo ID and a selfie. An admin checks them by hand, usually within one business day. ID verification is required to sell, and verified sellers get a badge on every listing.
+          Upload a government photo ID and a selfie. An admin checks them by hand, usually within one business day. It's optional: sellers who pass get an "ID checked" badge on their profile and listings.
         </p>
 
         <ol className="mt-7 flex flex-wrap gap-2 text-sm">

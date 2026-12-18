@@ -35,8 +35,8 @@ export default function LotCard({ listing, variant = "grid", className = "" }) {
   if (!listing) return null;
   const { title, images, current_bid, starting_bid, bid_count = 0, end_time, city, buy_it_now_price, status, seller_verified } = listing;
   const id = listing._id ?? listing.id;
-  const price = fixed ? (buy_it_now_price || starting_bid || 0) : (current_bid || starting_bid || 0);
   const fixed = listing.listing_type === "fixed_price";
+  const price = fixed ? (buy_it_now_price || starting_bid || 0) : (current_bid || starting_bid || 0);
   const ended = status && status !== "active";
   const meta = (fixed ? ["Buy it now", city] : [
     `${bid_count} ${bid_count === 1 ? "bid" : "bids"}`,
