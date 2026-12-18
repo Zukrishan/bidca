@@ -1,4 +1,4 @@
-/** Checkout - post-win page (/purchases/:transactionId): arrange delivery, pay seller directly, leave feedback. Implements Checkout.dc.html. */
+/** Checkout - post-win page (/purchases/:transactionId): choose how to exchange, pay seller directly, leave feedback. Implements Checkout.dc.html. */
 import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import axios from "axios";
@@ -10,6 +10,7 @@ import Footer from "../components/layout/Footer";
 import Field from "../components/bidca/Field";
 import Spinner from "../components/bidca/Spinner";
 import { formatDate } from "../lib/format";
+import { EXCHANGE_OPTIONS, ExchangeCompact, exchangeLabel } from "../components/bidca/ExchangeMethods";
 
 import usePageTitle from "../hooks/usePageTitle";
 const RATINGS = [
@@ -27,7 +28,7 @@ export default function Checkout() {
   const { user } = useAuth();
   const [t, setT] = useState(null);
   const [error, setError] = useState(null);
-  const [method, setMethod] = useState("pickup");
+  const [method, setMethod] = useState("");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [rating, setRating] = useState("positive");
@@ -39,7 +40,9 @@ export default function Checkout() {
     try {
       const { data } = await axios.get(`${API}/transactions/${transactionId}`);
       setT(data);
-      if (data.delivery_method) setMethod(data.delivery_method);
+      const offered = data.listing?.exchange_methods || [];
+      // Keep the buyer's saved choice; with only one method on offer, pick it for them
+      setMethod(data.delivery_method || (offered.length === 1 ? offered[0] : ""));
       setNote(data.buyer_note || "");
     } catch (e) {
       setError(e.response?.status === 403 || e.response?.status === 404 ? "notfound" : "failed");
@@ -60,22 +63,23 @@ export default function Checkout() {
   } else {
     const isSeller = !!user && t.seller?.id === user._id;
     const listing = t.listing || {};
-    const canShip = listing.shipping_cost != null;
-    const shipCost = method === "ship" && canShip ? Number(listing.shipping_cost) : 0;
-    const total = Number(t.amount || 0) + shipCost;
+    const offered = (listing.exchange_methods || []).filter((m) => EXCHANGE_OPTIONS.some((o) => o.value === m));
+    // Older listings have no methods on file: let the buyer pick any of them
+    const choices = EXCHANGE_OPTIONS.filter((o) => !offered.length || offered.includes(o.value));
     const other = isSeller ? t.buyer : t.seller;
     const arranged = !!t.delivery_method;
     const step = t.my_feedback_left ? 4 : arranged ? 3 : 2;
 
     const steps = [
       ["01", "Won"],
-      ["02", isSeller ? "Buyer arranges delivery" : "Arrange delivery"],
+      ["02", isSeller ? "Buyer picks how to exchange" : "Choose how to exchange"],
       ["03", isSeller ? "Get paid directly" : "Pay seller directly"],
       ["04", "Leave feedback"],
     ];
 
     const saveDelivery = async (e) => {
       e.preventDefault();
+      if (!method) return toast.error("Choose how you'd like to exchange");
       setSaving(true);
       try {
         await axios.put(`${API}/transactions/${t._id}/delivery`, { delivery_method: method, buyer_note: note });
@@ -140,34 +144,32 @@ export default function Checkout() {
             <section className={card}>
               {isSeller ? (
                 <>
-                  <h2 className="m-0 font-display text-[22px] font-bold">Buyer's delivery choice</h2>
+                  <h2 className="m-0 font-display text-[22px] font-bold">Buyer's exchange choice</h2>
+                  <div className="mt-2"><ExchangeCompact methods={offered} /></div>
                   {arranged ? (
                     <div className="mt-4 text-[15px]">
-                      <p className="m-0"><strong>{t.delivery_method === "ship" ? "Ship to buyer" : "Local pickup"}</strong></p>
+                      <p className="m-0" data-testid="chosen-exchange"><strong>{exchangeLabel(t.delivery_method)}</strong></p>
                       {t.buyer_note && <p className="mt-3 whitespace-pre-wrap rounded-xl bg-surface p-4 leading-relaxed text-ink-2">{t.buyer_note}</p>}
                     </div>
                   ) : (
-                    <p className="mt-3 text-[15px] text-ink-2">The buyer has not chosen pickup or shipping yet. You will get a notification when they do.</p>
+                    <p className="mt-3 text-[15px] text-ink-2">The buyer hasn't chosen how to exchange yet. You will get a notification when they do.</p>
                   )}
                 </>
               ) : (
                 <form onSubmit={saveDelivery}>
-                  <h2 className="m-0 font-display text-[22px] font-bold">How do you want it?</h2>
-                  <div role="radiogroup" aria-label="Delivery" className="mt-[18px] grid gap-3 sm:grid-cols-2">
-                    <label className={`flex cursor-pointer items-start gap-3 rounded-[14px] p-[18px] ${method === "pickup" ? "border-[1.5px] border-ink" : "border border-line-strong"}`}>
-                      <input type="radio" name="delivery" checked={method === "pickup"} onChange={() => setMethod("pickup")} className="mt-1 accent-ink" />
-                      <span><strong className="block">Local pickup</strong><span className="text-sm text-ink-3">{[listing.shipping_from || listing.city, "free"].filter(Boolean).join(" · ")}</span></span>
-                    </label>
-                    {canShip && (
-                      <label className={`flex cursor-pointer items-start gap-3 rounded-[14px] p-[18px] ${method === "ship" ? "border-[1.5px] border-ink" : "border border-line-strong"}`}>
-                        <input type="radio" name="delivery" checked={method === "ship"} onChange={() => setMethod("ship")} className="mt-1 accent-ink" />
-                        <span><strong className="block">Ship to me</strong><span className="text-sm text-ink-3">+ <span className="font-mono">{formatCAD(listing.shipping_cost)}</span></span></span>
+                  <h2 className="m-0 font-display text-[22px] font-bold">How will you exchange?</h2>
+                  <div className="mt-2"><ExchangeCompact methods={offered} /></div>
+                  <div role="radiogroup" aria-label="Exchange method" className="mt-[18px] grid gap-3 sm:grid-cols-2" data-testid="exchange-choices">
+                    {choices.map(({ value, label, hint }) => (
+                      <label key={value} className={`flex cursor-pointer items-start gap-3 rounded-[14px] p-[18px] ${method === value ? "border-[1.5px] border-ink" : "border border-line-strong"}`}>
+                        <input type="radio" name="delivery" value={value} checked={method === value} onChange={() => setMethod(value)} data-testid={`choose-${value}`} className="mt-1 accent-ink" />
+                        <span><strong className="block">{label}</strong><span className="text-sm text-ink-3">{hint}</span></span>
                       </label>
-                    )}
+                    ))}
                   </div>
                   <Field as="textarea" rows={3} label={`Message to ${t.seller?.full_name?.split(" ")[0] || "the seller"}`} className="mt-5" value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000}
-                    placeholder={method === "ship" ? "Your shipping address and a good time to reach you" : "When could you pick it up?"} inputClassName="py-3" />
-                  <button type="submit" disabled={saving} className="mt-4 h-[50px] rounded-xl bg-ink px-6 font-semibold text-white hover:bg-ink-2 disabled:opacity-60">
+                    placeholder="When and where could you meet, and a good time to reach you?" inputClassName="py-3" />
+                  <button type="submit" disabled={saving || !method} className="mt-4 h-[50px] rounded-xl bg-ink px-6 font-semibold text-white hover:bg-ink-2 disabled:opacity-60">
                     {saving ? "Sending..." : arranged ? "Update seller" : "Send to seller"}
                   </button>
                   {arranged && <p className="mt-3 text-[13px] text-ok-fg">Your choice has been sent to the seller.</p>}
@@ -214,10 +216,9 @@ export default function Checkout() {
               <h2 className="m-0 mb-4 text-xs font-medium uppercase tracking-[0.14em] text-ink-3">Order summary</h2>
               <dl className="m-0 grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 text-[15px]">
                 <dt>{isSeller ? "Sale price" : "Winning bid"}</dt><dd className={`m-0 ${mono}`}>{formatCAD(t.amount)}</dd>
-                <dt>{method === "ship" && canShip ? "Shipping" : "Pickup"}</dt><dd className={`m-0 ${mono}`}>{formatCAD(shipCost)}</dd>
                 <dt>BidCa fee</dt><dd className={`m-0 ${mono}`}>{formatCAD(0)}</dd>
                 <dt className="border-t border-line pt-3 font-semibold">{isSeller ? "Buyer pays you" : "You pay the seller"}</dt>
-                <dd className={`m-0 border-t border-line pt-3 text-lg font-semibold ${mono}`}>{formatCAD(total)}</dd>
+                <dd className={`m-0 border-t border-line pt-3 text-lg font-semibold ${mono}`}>{formatCAD(t.amount)}</dd>
               </dl>
             </section>
             <Link to={`/users/${other?.id}`} className="flex items-center gap-3.5 rounded-[20px] border border-line p-6 text-ink hover:text-ink">

@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import { io } from "socket.io-client";
 import axios from "axios";
 import { toast } from "sonner";
-import { Truck, MapPin, Pencil, BadgeCheck } from "lucide-react";
+import { Pencil, BadgeCheck } from "lucide-react";
 import { API, useAuth, formatApiErrorDetail, formatCAD } from "../App";
 import Navbar from "../components/layout/Navbar";
 import Footer from "../components/layout/Footer";
@@ -11,6 +11,7 @@ import Spinner from "../components/bidca/Spinner";
 import EmptyState from "../components/bidca/EmptyState";
 import AuctionGallery from "../components/bidca/AuctionGallery";
 import AuctionBidPanel from "../components/bidca/AuctionBidPanel";
+import { ExchangeBlock } from "../components/bidca/ExchangeMethods";
 import { ConfirmDialog, ReportDialog } from "../components/bidca/AuctionDialogs";
 import { formatDate, formatRelative, maskName } from "../lib/format";
 
@@ -36,6 +37,8 @@ export default function AuctionDetail() {
   const [endConfirm, setEndConfirm] = useState(false);
   const [ending, setEnding] = useState(false);
   const [more, setMore] = useState([]);
+  const [categoryFields, setCategoryFields] = useState({});
+  useEffect(() => { axios.get(`${API}/categories/fields`).then((r) => setCategoryFields(r.data.fields || {})).catch(() => {}); }, []);
 
   const fetchListing = useCallback(async (quiet = false) => {
     if (!quiet) { setLoading(true); setError(false); setNotFound(false); }
@@ -137,7 +140,6 @@ export default function AuctionDetail() {
   const l = listing;
   const isSeller = !!l.is_seller;
   const active = l.status === "active";
-  const shipFree = Number(l.shipping_cost || 0) === 0;
   const si = l.seller_info;
   const details = [
     ["Category", l.category], ["Subcategory", l.subcategory], ["Condition", COND[l.condition] || l.condition],
@@ -145,6 +147,15 @@ export default function AuctionDetail() {
     ["Starting bid", formatCAD(l.starting_bid)], l.listing_type !== "fixed_price" && ["Bid increment", formatCAD(l.bid_increment || 1)],
     l.reserve_price && ["Reserve", l.reserve_met ? "Met" : "Not met"], ["Location", [l.city, "BC"].filter(Boolean).join(", ")],
   ].filter((d) => d && d[1]);
+  const attrDefs = l.category ? categoryFields[l.category] || [] : [];
+  const itemDetails = attrDefs
+    .map((d) => {
+      const v = l.attributes?.[d.key];
+      if (v === undefined || v === null || v === "") return null;
+      const shown = d.type === "number" ? `${Number(v).toLocaleString("en-CA", { useGrouping: d.key !== "year" })}${d.unit ? ` ${d.unit}` : ""}` : String(v);
+      return [d.label, shown];
+    })
+    .filter(Boolean);
 
   return (
     <div className="min-h-screen bg-white text-ink" data-testid="auction-detail">
@@ -171,6 +182,19 @@ export default function AuctionDetail() {
                   </div>
                 ))}
               </dl>
+              {itemDetails.length > 0 && (
+                <div className="mt-8" data-testid="item-details">
+                  <h3 className="mb-2 mt-0 font-display text-lg font-bold tracking-[-0.01em]">{l.category} details</h3>
+                  <dl className="m-0 grid grid-cols-2 border-t border-line sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
+                    {itemDetails.map(([k, v]) => (
+                      <div key={k} className="border-b border-line py-3.5 pr-3">
+                        <dt className="text-xs uppercase tracking-[0.08em] text-ink-3">{k}</dt>
+                        <dd className="m-0 mt-1 font-medium">{v}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              )}
             </section>
 
             {l.listing_type !== "fixed_price" && (
@@ -234,12 +258,7 @@ export default function AuctionDetail() {
               <AuctionBidPanel listing={l} isWatching={isWatching} onWatch={handleWatch} onChanged={() => fetchListing(true)} requireAuth={requireAuth} />
             )}
 
-            <div className="flex flex-col gap-3.5 rounded-[20px] border border-[#e6e6e6] px-5 py-5 text-[15px] sm:px-6">
-              <div className="flex items-start gap-3.5"><Truck size={22} strokeWidth={1.6} className="mt-px shrink-0" aria-hidden="true" />
-                <div><strong>{shipFree ? "Free shipping within BC" : `Shipping ${formatCAD(l.shipping_cost)}`}</strong><div className="mt-0.5 text-sm text-ink-3">Ships from {l.shipping_from || "British Columbia"}</div></div></div>
-              <div className="flex items-start gap-3.5"><MapPin size={22} strokeWidth={1.6} className="mt-px shrink-0" aria-hidden="true" />
-                <div><strong>Local pickup{l.city ? ` in ${l.city}` : ""}</strong><div className="mt-0.5 text-sm text-ink-3">Arrange a time with the seller after the sale. BidCa does not process payments.</div></div></div>
-            </div>
+            <ExchangeBlock methods={l.exchange_methods} isSeller={isSeller} />
 
             <Link to={`/users/${l.seller_id}`} className="flex items-center gap-4 rounded-[20px] border border-[#e6e6e6] px-5 py-5 text-ink hover:text-ink sm:px-6">
               <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-ink font-display text-lg font-bold text-white">{initials(l.seller_name || si?.full_name)}</span>

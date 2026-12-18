@@ -13,6 +13,7 @@ import { maskName, formatDate } from "../lib/format";
 
 const TABS = [
   { key: "all", label: "All" },
+  { key: "draft", label: "Drafts" },
   { key: "active", label: "Live" },
   { key: "pending", label: "In review" },
   { key: "sold", label: "Sold" },
@@ -20,7 +21,7 @@ const TABS = [
 ];
 
 const inTab = (l, tab) => {
-  if (tab === "all") return true;
+  if (tab === "all") return l.status !== "draft"; // drafts live in their own tab
   if (tab === "unsold") return l.status === "unsold" || l.status === "ended";
   return l.status === tab;
 };
@@ -74,6 +75,7 @@ export default function SellerDashboard() {
   const [offers, setOffers] = useState([]);
   const [listings, setListings] = useState([]);
   const [sales, setSales] = useState([]);
+  const [quota, setQuota] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("all");
@@ -84,12 +86,14 @@ export default function SellerDashboard() {
   const load = useCallback(async () => {
     setError("");
     try {
-      const [s, o, l, sl] = await Promise.all([
+      const [s, o, l, sl, qt] = await Promise.all([
         axios.get(`${API}/users/me/seller-stats`),
         axios.get(`${API}/users/me/offers/incoming`).catch(() => ({ data: { offers: [] } })),
         axios.get(`${API}/users/me/listings`),
         axios.get(`${API}/users/me/sales`).catch(() => ({ data: { sales: [] } })),
+        axios.get(`${API}/listings/me/quota`).catch(() => ({ data: null })),
       ]);
+      setQuota(qt.data);
       setStats(s.data);
       setOffers(o.data.offers || []);
       setListings(l.data.listings || []);
@@ -143,6 +147,14 @@ export default function SellerDashboard() {
   );
 
   const rowActions = (l) => {
+    if (l.status === "draft") {
+      return (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold">
+          <Link to={`/listings/${l._id}/edit`} className="underline" data-testid={`continue-${l._id}`}>Continue editing</Link>
+          <button type="button" onClick={() => setDialog({ type: "delete", listing: l })} className="text-bad-fg underline" data-testid={`delete-${l._id}`}>Delete</button>
+        </div>
+      );
+    }
     const canEdit = ["pending", "active", "rejected"].includes(l.status);
     const canEnd = l.status === "active" && !(l.bid_count > 0);
     const canRelist = l.status === "unsold" || l.status === "ended";
@@ -168,11 +180,13 @@ export default function SellerDashboard() {
     if (l.reserve_price && !l.reserve_met && l.status === "active") bits.push("Reserve not met");
     if (l.status === "rejected") bits.push("Rejected by review. Edit to resubmit.");
     if (l.status === "pending") bits.push("Waiting for admin review");
+    if (l.status === "draft") bits.push("Not submitted yet. Only you can see it.");
+    if (l.duplicate_of && ["pending", "active"].includes(l.status)) bits.push("Looks like another of your listings");
     return bits.join(" · ");
   };
 
   const endsCell = (l) =>
-    l.status === "active" ? <Countdown endTime={l.end_time} /> : <span className="font-mono text-ink-3">{l.status === "pending" ? "-" : "Ended"}</span>;
+    l.status === "active" ? <Countdown endTime={l.end_time} /> : <span className="font-mono text-ink-3">{l.status === "pending" || l.status === "draft" ? "-" : "Ended"}</span>;
 
   return (
     <AppShell
@@ -204,6 +218,12 @@ export default function SellerDashboard() {
             </div>
           )}
 
+          {quota && !quota.exempt && (
+            <p className={`mb-4 mt-0 text-sm ${quota.remaining === 0 ? "font-semibold text-bad-fg" : "text-ink-2"}`} data-testid="quota-text" role="status">
+              {quota.used} of {quota.limit} listings used this month
+              {quota.remaining === 0 ? `. You can list again on ${quota.resets_on}.` : ""}
+            </p>
+          )}
           <div className="grid grid-cols-2 overflow-hidden rounded-[18px] border border-line lg:grid-cols-4">
             {stat("Live listings", stats?.active_listings ?? 0, `${liveBids} bids across them`)}
             {stat("Current value", formatCAD(liveValue), "Sum of leading bids")}
@@ -264,8 +284,8 @@ export default function SellerDashboard() {
           </div>
 
           {shown.length === 0 ? (
-            <EmptyState className="mt-6" title={tab === "all" ? "No listings yet" : "Nothing here"}
-              description={tab === "all" ? "List your first item and reach buyers across BC." : "No listings match this filter."}
+            <EmptyState className="mt-6" title={tab === "all" ? "No listings yet" : tab === "draft" ? "No drafts" : "Nothing here"}
+              description={tab === "all" ? "List your first item and reach buyers across BC." : tab === "draft" ? "Use Save draft on the sell form to keep your work for later." : "No listings match this filter."}
               action={tab === "all" && <Link to="/create-listing" className="rounded-full bg-red px-5 py-2.5 font-semibold text-white hover:bg-red-text">Sell an item</Link>} />
           ) : (
             <>
@@ -359,6 +379,12 @@ export default function SellerDashboard() {
           body={`"${dialog.listing.title}" will close now and be marked unsold. This can't be undone, but you can relist it afterwards.`}
           onCancel={() => setDialog(null)}
           onConfirm={() => act(() => axios.post(`${API}/listings/${dialog.listing._id}/end`), "Listing ended")} />
+      )}
+      {dialog?.type === "delete" && (
+        <ConfirmDialog title="Delete this draft?" danger busy={busy} confirmLabel="Delete draft"
+          body={`"${dialog.listing.title}" will be deleted. This can't be undone.`}
+          onCancel={() => setDialog(null)}
+          onConfirm={() => act(() => axios.delete(`${API}/listings/${dialog.listing._id}`), "Draft deleted")} />
       )}
       {dialog?.type === "counter" && (
         <ConfirmDialog title="Counter this offer" busy={busy} confirmLabel="Send counter"
