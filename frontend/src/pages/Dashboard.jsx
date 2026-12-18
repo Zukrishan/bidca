@@ -10,6 +10,7 @@ import Countdown from "../components/bidca/Countdown";
 import StatusPill from "../components/bidca/StatusPill";
 import EmptyState from "../components/bidca/EmptyState";
 import Spinner from "../components/bidca/Spinner";
+import { RatingMark } from "../components/bidca/Reputation";
 import { formatDate } from "../lib/format";
 
 const TABS = [
@@ -18,7 +19,9 @@ const TABS = [
   ["lost", "Lost"],
   ["snipes", "Snipes"],
   ["offers", "Offers"],
+  ["history", "History"],
 ];
+const OUTCOME = { completed: "positive", disputed: "neutral", failed: "negative" };
 
 const mono = "font-mono tabular-nums";
 const pill = "inline-flex h-[42px] items-center justify-center rounded-[10px] px-4 text-sm font-semibold";
@@ -45,17 +48,18 @@ function Stat({ label, value, sub, tone }) {
 export default function Dashboard() {
   const { user } = useAuth();
   const [tab, setTab] = useState("active");
-  const [state, setState] = useState({ loading: true, error: false, bids: [], snipes: [], offers: [], purchases: [] });
+  const [state, setState] = useState({ loading: true, error: false, bids: [], snipes: [], offers: [], purchases: [], sales: [] });
   const [busy, setBusy] = useState(null);
 
   const load = useCallback(async () => {
     setState((s) => ({ ...s, loading: true, error: false }));
     try {
-      const [b, s, o, p] = await Promise.all([
+      const [b, s, o, p, sl] = await Promise.all([
         axios.get(`${API}/users/me/bids`),
         axios.get(`${API}/users/me/snipes`),
         axios.get(`${API}/users/me/offers`),
         axios.get(`${API}/users/me/purchases`),
+        axios.get(`${API}/users/me/sales`).catch(() => ({ data: {} })),
       ]);
       setState({
         loading: false,
@@ -64,6 +68,7 @@ export default function Dashboard() {
         snipes: s.data.snipes || [],
         offers: o.data.offers || [],
         purchases: p.data.purchases || [],
+        sales: sl.data.sales || [],
       });
     } catch (e) {
       setState((s) => ({ ...s, loading: false, error: true }));
@@ -74,7 +79,7 @@ export default function Dashboard() {
     load();
   }, [load]);
 
-  const { bids, snipes, offers, purchases } = state;
+  const { bids, snipes, offers, purchases, sales } = state;
   const isLive = (l) => l && l.status === "active" && (!l.end_time || new Date(l.end_time) > new Date());
   const active = useMemo(() => bids.filter((b) => isLive(b)), [bids]);
   const lost = useMemo(() => bids.filter((b) => !isLive(b) && !b.is_winning), [bids]);
@@ -83,7 +88,12 @@ export default function Dashboard() {
   const committed = active.filter((b) => b.is_winning).reduce((sum, b) => sum + (b.current_bid || 0), 0);
   const awaiting = purchases.filter((p) => !p.delivery_method).length;
   const wonTotal = purchases.reduce((sum, p) => sum + (p.amount || 0), 0);
-  const counts = { active: active.length, won: purchases.length, lost: lost.length, snipes: pendingSnipes.length, offers: offers.length };
+  // Private ledger across both roles, newest first
+  const history = useMemo(() => [
+    ...purchases.map((p) => ({ ...p, role: "buyer" })),
+    ...sales.map((p) => ({ ...p, role: "seller" })),
+  ].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)), [purchases, sales]);
+  const counts = { active: active.length, won: purchases.length, lost: lost.length, snipes: pendingSnipes.length, offers: offers.length, history: history.length };
 
   const cancelSnipe = async (id) => {
     setBusy(id);
@@ -204,6 +214,26 @@ export default function Dashboard() {
         )}
       </ul>
     ) : <EmptyState icon={Trophy} title="Nothing won yet" description="Items you win will be listed here with the next steps." action={findMore} />;
+  else if (tab === "history")
+    content = history.length ? (
+      <ul className="m-0 list-none p-0" data-testid="history-list">
+        {history.map((t) =>
+          smallRow(
+            `${t.role}-${t._id}`,
+            t.listing,
+            <>
+              <span className="font-semibold text-ink">{t.role === "seller" ? "Sold" : "Bought"}</span> for <span className={`${mono} text-ink`}>{formatCAD(t.amount)}</span>
+              {t.created_at ? ` · ${formatDate(t.created_at)}` : ""}
+              {t.role === "seller" && t.buyer_name ? ` · to ${t.buyer_name}` : ""}
+            </>,
+            <div className="flex flex-wrap items-center gap-3">
+              {OUTCOME[t.status] ? <RatingMark rating={OUTCOME[t.status]} /> : <StatusPill status="pending" label="Awaiting ratings" />}
+              <Link to={`/purchases/${t._id}`} className={`${pill} border border-line-strong text-ink hover:text-ink`}>View</Link>
+            </div>
+          )
+        )}
+      </ul>
+    ) : <EmptyState icon={Trophy} title="No exchanges yet" description="Things you buy or sell will be listed here, with how each one turned out." />;
   else if (tab === "snipes")
     content = snipes.length ? (
       <ul className="m-0 list-none p-0">

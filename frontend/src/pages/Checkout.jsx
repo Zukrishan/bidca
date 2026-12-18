@@ -3,20 +3,17 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import axios from "axios";
 import { toast } from "sonner";
-import { Check, ThumbsUp, ThumbsDown, Minus, ShieldAlert } from "lucide-react";
+import { Check, ShieldAlert } from "lucide-react";
 import { API, useAuth, formatCAD, formatApiErrorDetail } from "../App";
 import Navbar from "../components/layout/Navbar";
 import Footer from "../components/layout/Footer";
 import Field from "../components/bidca/Field";
 import Spinner from "../components/bidca/Spinner";
+import { RATINGS, RatingMark } from "../components/bidca/Reputation";
 import { formatDate } from "../lib/format";
 
 import usePageTitle from "../hooks/usePageTitle";
-const RATINGS = [
-  ["positive", "Positive", ThumbsUp],
-  ["neutral", "Neutral", Minus],
-  ["negative", "Negative", ThumbsDown],
-];
+const RATING_OUTCOME = { completed: "positive", disputed: "neutral", failed: "negative" };
 const mono = "font-mono tabular-nums";
 const card = "rounded-[20px] border border-line p-6 sm:p-7";
 const initials = (n) => (n || "?").split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
@@ -30,7 +27,7 @@ export default function Checkout() {
   const [method, setMethod] = useState("pickup");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
-  const [rating, setRating] = useState("positive");
+  const [rating, setRating] = useState("");
   const [comment, setComment] = useState("");
   const [sending, setSending] = useState(false);
 
@@ -90,14 +87,16 @@ export default function Checkout() {
 
     const sendFeedback = async (e) => {
       e.preventDefault();
+      if (!rating) return toast.error("Choose how it went: Completed, Disputed or Didn't complete");
       if (!comment.trim()) return toast.error("Add a short comment");
       setSending(true);
       try {
         await axios.post(`${API}/transactions/${t._id}/feedback`, { rating, comment: comment.trim() });
-        toast.success("Thanks for your feedback");
+        toast.success("Thanks for your rating");
         await load();
       } catch (err) {
-        toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Could not submit feedback");
+        if (err.response?.status === 409) await load();
+        toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Could not submit your rating");
       } finally {
         setSending(false);
       }
@@ -180,29 +179,37 @@ export default function Checkout() {
             </section>
 
             {t.my_feedback_left ? (
-              <section className={card}>
-                <h2 className="m-0 font-display text-[22px] font-bold">Feedback sent</h2>
-                <p className="mt-2 text-[15px] text-ink-2">Thanks for rating {other?.full_name}. Your feedback has been recorded.</p>
+              <section className={card} data-testid="feedback-sent">
+                <h2 className="m-0 font-display text-[22px] font-bold">Rating sent</h2>
+                <p className="mt-2 text-[15px] text-ink-2">Thanks for rating {other?.full_name}. Your rating and comment are now public on their profile.</p>
+                {RATING_OUTCOME[t.status] && (
+                  <p className="mb-0 mt-3 flex flex-wrap items-center gap-2 text-sm text-ink-2">This exchange is now marked <RatingMark rating={RATING_OUTCOME[t.status]} /></p>
+                )}
               </section>
             ) : (
               <section className={card}>
                 <form onSubmit={sendFeedback}>
-                  <h2 className="m-0 font-display text-[22px] font-bold">Leave feedback for {other?.full_name?.split(" ")[0]}</h2>
+                  <h2 className="m-0 font-display text-[22px] font-bold">Rate {other?.full_name?.split(" ")[0]}</h2>
+                  <p className="mb-0 mt-2 text-sm text-ink-2">One rating each per exchange. Your comment is shown on their public profile.</p>
                   <fieldset className="m-0 mt-[18px] border-0 p-0">
-                    <legend className="p-0 text-sm font-semibold">Rating</legend>
-                    <div className="mt-2.5 flex flex-wrap gap-2">
-                      {RATINGS.map(([key, label, Icon]) => (
-                        <button key={key} type="button" aria-pressed={rating === key} onClick={() => setRating(key)}
-                          className={`flex h-12 items-center gap-2 rounded-xl border px-4 text-sm font-semibold ${rating === key ? "border-ink bg-ink text-white" : "border-line-strong bg-white text-ink hover:border-ink"}`}>
-                          <Icon size={18} aria-hidden="true" />{label}
+                    <legend className="p-0 text-sm font-semibold">How did it go?</legend>
+                    <div className="mt-2.5 grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Rating">
+                      {Object.entries(RATINGS).map(([key, r]) => (
+                        <button key={key} type="button" role="radio" aria-checked={rating === key} onClick={() => setRating(key)} data-testid={`rate-${key}`}
+                          className={`flex min-h-[64px] items-start gap-2.5 rounded-xl border p-3 text-left ${rating === key ? "border-[1.5px] border-ink bg-wash" : "border-line-strong bg-white hover:border-ink"}`}>
+                          <r.Icon size={20} className={`mt-0.5 flex-none ${r.text}`} aria-hidden="true" />
+                          <span>
+                            <span className="block text-sm font-semibold">{r.label}</span>
+                            <span className="block text-xs text-ink-3">{r.colour}: {r.hint}</span>
+                          </span>
                         </button>
                       ))}
                     </div>
                   </fieldset>
                   <Field as="textarea" rows={3} label="Comment" required className="mt-[18px]" value={comment} onChange={(e) => setComment(e.target.value)}
                     placeholder={isSeller ? "How was the buyer to deal with?" : "How was the item and the seller?"} inputClassName="py-3" />
-                  <button type="submit" disabled={sending} className="mt-4 h-[50px] rounded-xl bg-red px-6 font-semibold text-white hover:bg-red-text disabled:opacity-60">
-                    {sending ? "Submitting..." : "Submit feedback"}
+                  <button type="submit" disabled={sending} data-testid="submit-rating" className="mt-4 h-[50px] rounded-xl bg-red px-6 font-semibold text-white hover:bg-red-text disabled:opacity-60">
+                    {sending ? "Submitting..." : "Submit rating"}
                   </button>
                 </form>
               </section>
