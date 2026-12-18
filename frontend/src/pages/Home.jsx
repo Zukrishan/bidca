@@ -11,6 +11,7 @@ import Section from "../components/bidca/Section";
 import EmptyState from "../components/bidca/EmptyState";
 import { withId, GridSkeleton, InlineError } from "../components/bidca/HomeParts";
 import { HeroVisual, TrustStrip, Regions, LaunchPanel, Reveal } from "../components/bidca/HomeSections";
+import { CATEGORY_PHOTOS } from "../lib/photos";
 
 const STEPS = [
   ["01", "List it in minutes", "Photos, a starting bid and an optional reserve or Buy It Now price. An admin reviews every listing before it goes live."],
@@ -110,9 +111,16 @@ export default function Home() {
                   cats.loading ? (
                     <div key={i} className="min-h-[64px] bg-white p-5"><div className="h-4 w-2/3 animate-pulse rounded bg-wash" /></div>
                   ) : (
-                    <Link key={c[0]} to={`/auctions?category=${encodeURIComponent(c[0])}`} className="block min-h-[64px] bg-white px-5 pb-[22px] pt-5 text-ink hover:bg-surface hover:text-ink">
-                      <div className="text-base font-semibold">{c[0]}</div>
-                      <div className="mt-1.5 text-[13px] leading-[1.4] text-ink-3">{c[1].slice(0, 3).join(", ")}</div>
+                    <Link key={c[0]} to={`/auctions?category=${encodeURIComponent(c[0])}`} className="group block min-h-[64px] bg-white text-ink hover:bg-surface hover:text-ink">
+                      {CATEGORY_PHOTOS[c[0]] && (
+                        <div className="aspect-[16/10] overflow-hidden bg-wash">
+                          <img src={CATEGORY_PHOTOS[c[0]]} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]" />
+                        </div>
+                      )}
+                      <div className="px-5 pb-[22px] pt-5">
+                        <div className="text-base font-semibold">{c[0]}</div>
+                        <div className="mt-1.5 text-[13px] leading-[1.4] text-ink-3">{c[1].slice(0, 3).join(", ")}</div>
+                      </div>
                     </Link>
                   )
                 )}
