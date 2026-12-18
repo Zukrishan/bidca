@@ -67,7 +67,7 @@ class Actor:
         return self.c.cookies.get("access_token")
 
 
-def register_user(tag="user", **overrides):
+def register_user(tag="user", verified=True, **overrides):
     uid = uuid.uuid4().hex[:10]
     email = f"contract_{tag}_{uid}@example.com"
     name = f"Zed{uid}"
@@ -78,12 +78,45 @@ def register_user(tag="user", **overrides):
         "city": "Vancouver",
         "postal_code": "V6B 1A1",
         "province": "British Columbia",
+        "age_confirmed": True,
+        "terms_accepted": True,
     }
     body.update(overrides)
     c = new_client()
     r = c.post("/api/auth/register", json=body)
     assert r.status_code == 200, r.text
-    return Actor(c, email.lower(), PASSWORD, name, r.json()["id"])
+    actor = Actor(c, email.lower(), PASSWORD, name, r.json()["id"])
+    if verified:
+        mark_email_verified(actor.id)
+    return actor
+
+
+def _db_url():
+    from pathlib import Path
+    from dotenv import dotenv_values
+    return os.environ.get("DATABASE_URL") or dotenv_values(Path(__file__).resolve().parents[2] / ".env")["DATABASE_URL"]
+
+
+def db_exec(sql, **params):
+    """Run one SQL statement against the backend's database (tests run on the same machine)."""
+    import asyncio
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    async def go():
+        engine = create_async_engine(_db_url())
+        try:
+            async with engine.begin() as conn:
+                res = await conn.execute(text(sql), params)
+                return res.fetchall() if res.returns_rows else None
+        finally:
+            await engine.dispose()
+    return asyncio.run(go())
+
+
+def mark_email_verified(user_id):
+    """Most tests are not about email verification: skip the email link and mark the address confirmed."""
+    db_exec("UPDATE users SET email_verified = true, email_verified_at = now(), onboarding_completed_at = now() WHERE id = :id", id=user_id)
 
 
 def listing_body(**overrides):

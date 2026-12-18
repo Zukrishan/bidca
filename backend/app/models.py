@@ -70,6 +70,16 @@ class User(Base):
         JSONB, nullable=False, default=default_email_prefs,
         server_default=text("'{\"outbid\": true, \"ending_soon\": true, \"won\": true, \"offers\": true, \"newsletter\": false}'::jsonb"))
     deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    # client spec v1.0 (0004)
+    display_name: Mapped[Optional[str]] = mapped_column(Text)  # public handle; full_name shown when null
+    avatar_url: Mapped[Optional[str]] = mapped_column(Text)
+    email_verified: Mapped[bool] = flag()
+    email_verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    age_confirmed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    terms_accepted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    onboarding_completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    # 'cash_pickup' | 'etransfer' | 'meet_public'
+    preferred_exchange: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
     created_at: Mapped[datetime] = created()
 
 
@@ -115,12 +125,18 @@ class Listing(Base):
     sold_via: Mapped[Optional[str]] = mapped_column(Text)  # set by buy-now / accepted offer
     watchers_count: Mapped[int] = counter()
     views_count: Mapped[int] = counter()
+    # client spec v1.0 (0004)
+    exchange_methods: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
+    attributes: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
+    duplicate_of: Mapped[Optional[str]] = mapped_column(Text, ForeignKey("listings.id", ondelete="SET NULL"))
+    submitted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))  # null while status == 'draft'
     created_at: Mapped[datetime] = created()
 
     __table_args__ = (
         Index("ix_listings_status_end_time", "status", "end_time"),
         Index("ix_listings_category_status", "category", "status"),
         Index("ix_listings_seller_id", "seller_id"),
+        Index("ix_listings_seller_id_submitted_at", "seller_id", "submitted_at"),
     )
 
 
@@ -182,6 +198,8 @@ class Transaction(Base):
     status: Mapped[str] = mapped_column(Text, nullable=False, default="pending_payment", server_default="pending_payment")
     delivery_method: Mapped[Optional[str]] = mapped_column(Text)  # 'pickup' | 'ship'
     buyer_note: Mapped[Optional[str]] = mapped_column(Text)
+    # 'pending_payment' -> 'completed' | 'disputed' | 'failed', from the ratings (0004)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created()
 
     __table_args__ = (
@@ -269,6 +287,11 @@ class Report(Base):
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, nullable=False, default="pending", server_default="pending")
+    # 'dismissed' | 'resolved' | 'listing_removed' | 'seller_suspended' (0004)
+    resolution: Mapped[Optional[str]] = mapped_column(Text)
+    admin_note: Mapped[Optional[str]] = mapped_column(Text)
+    resolved_by: Mapped[Optional[str]] = mapped_column(Text, ForeignKey("users.id", ondelete="SET NULL"))
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created()
 
     __table_args__ = (Index("ix_reports_status_created_at", "status", "created_at"),)
@@ -294,3 +317,15 @@ class PasswordResetToken(Base):
     created_at: Mapped[datetime] = created()
 
     __table_args__ = (Index("ix_password_reset_tokens_user_id", "user_id"),)
+
+
+class EmailVerificationToken(Base):
+    __tablename__ = "email_verification_tokens"
+    id: Mapped[str] = pk()
+    user_id: Mapped[str] = mapped_column(Text, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    token_hash: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created()
+
+    __table_args__ = (Index("ix_email_verification_tokens_user_id", "user_id"),)
