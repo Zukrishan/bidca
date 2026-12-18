@@ -236,6 +236,21 @@ async def delete_me(body: DeleteAccount, response: Response, user: dict = Depend
         update(SniperBid).where(SniperBid.user_id == row.id, SniperBid.status == "pending")
         .values(status="cancelled"))
     await session.execute(delete(SavedSearch).where(SavedSearch.user_id == row.id))
+    # BC PIPA: destroy what is no longer needed. ID documents go, and the name copied onto old bids, offers,
+    # ratings and listings is replaced.
+    for (url,) in (await session.execute(
+            select(Verification.government_id_url).where(Verification.user_id == row.id).union_all(
+                select(Verification.selfie_url).where(Verification.user_id == row.id)))).all():
+        name = (url or "").rsplit("/", 1)[-1]
+        if name and name.replace(".", "").isalnum():
+            (UPLOAD_DIR / "private" / "verification" / name).unlink(missing_ok=True)
+    await session.execute(delete(Verification).where(Verification.user_id == row.id))
+    await session.execute(update(Bid).where(Bid.bidder_id == row.id).values(bidder_name="Deleted user"))
+    await session.execute(update(Offer).where(Offer.buyer_id == row.id).values(buyer_name="Deleted user"))
+    await session.execute(update(Feedback).where(Feedback.from_user_id == row.id).values(from_user_name="Deleted user"))
+    await session.execute(update(Listing).where(Listing.seller_id == row.id).values(seller_name="Deleted user", seller_city=None))
+    await session.execute(update(Listing).where(Listing.highest_bidder_id == row.id).values(highest_bidder_name="Deleted user"))
+    await session.execute(update(Report).where(Report.reporter_id == row.id).values(reporter_email=None))
     watched = (await session.execute(
         delete(Watchlist).where(Watchlist.user_id == row.id).returning(Watchlist.listing_id))).scalars().all()
     if watched:

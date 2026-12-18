@@ -418,3 +418,24 @@ def test_export_works_for_unverified_user():
     u = unverified()
     r = u.get("/api/account/export")
     assert r.status_code == 200 and r.json()["profile"]["email_verified"] is False
+
+
+# ---------------- PIPA: data destroyed when the account is deleted ----------------
+
+def test_delete_account_destroys_id_documents_and_name_copies(admin, seller):
+    u = register_user("pipadel")
+    u.put("/api/users/me", json={"display_name": "Gone Soon"})
+    lst = active_listing(seller, admin)
+    assert u.post(f"/api/listings/{lst['_id']}/bid", json={"max_bid": 20}).status_code == 200
+    # someone else outbids u, so u is no longer the top bidder and can delete the account
+    assert register_user("pipaouter").post(f"/api/listings/{lst['_id']}/bid", json={"max_bid": 90}).status_code == 200
+    u.post("/api/verification/submit", json={"government_id_url": "/api/uploads/private/a1.png",
+                                             "selfie_url": "/api/uploads/private/b1.png"})
+    assert db_exec("SELECT count(*) FROM verifications WHERE user_id = :i", i=u.id)[0][0] == 1
+    r = u.c.request("DELETE", "/api/users/me", json={"password": PASSWORD})
+    assert r.status_code == 200, r.text
+    assert db_exec("SELECT count(*) FROM verifications WHERE user_id = :i", i=u.id)[0][0] == 0
+    row = db_exec("SELECT display_name, avatar_url, full_name FROM users WHERE id = :i", i=u.id)[0]
+    assert row[0] is None and row[1] is None and row[2] == "Deleted user"
+    names = db_exec("SELECT bidder_name FROM bids WHERE bidder_id = :i", i=u.id)
+    assert names and all(n[0] == "Deleted user" for n in names)
