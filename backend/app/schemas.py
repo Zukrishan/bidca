@@ -68,3 +68,21 @@ class VerificationSubmit(BaseModel):
 class ReportCreate(BaseModel):
     reason: str
     description: str
+
+
+class ListingEdit(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    category: Optional[str] = None
+    subcategory: Optional[str] = None
+    condition: Optional[Literal["new", "like_new", "good", "fair", "poor"]] = None
+    images: Optional[List[str]] = None
+    shipping_cost: Optional[float] = None
+    shipping_from: Optional[str] = None
+    city: Optional[str] = None
+    accepts_best_offer: Optional[bool] = None
+    starting_bid: Optional[float] = None
+    reserve_price: Optional[float] = None
+    buy_it_now_price: Optional[float] = None
+    listing_type: Optional[Literal["auction", "fixed_price", "auction_bin"]] = None
+    duration_days: Optional[Literal[1, 3, 5, 7, 10]] = None

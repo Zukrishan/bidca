@@ -9,9 +9,12 @@ import time
 import os
 import jwt
 
-from app.config import logger, JWT_ALGORITHM, get_jwt_secret
+from app.config import logger, JWT_ALGORITHM, get_jwt_secret, FRONTEND_URL
+from app.email import send_email
+import hashlib
+from pydantic import BaseModel, EmailStr
 from app.pg import get_session
-from app.models import User, LoginAttempt, Listing
+from app.models import User, LoginAttempt, Listing, PasswordResetToken
 from app.serialize import to_dict
 from app.ids import new_id
 from sqlalchemy import select, func, delete
@@ -195,3 +198,90 @@ async def get_user_profile(user_id: str, session: AsyncSession = Depends(get_ses
         "active_listings": active_listings,
         "member_since": user.get("created_at")
     }
+
+
+# Password reset / change
+RESET_TOKEN_TTL = timedelta(hours=1)
+RESET_MAX_PER_HOUR = 3
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+def validate_new_password(password: str) -> None:
+    # register applies no password rules; this is the single rule set for reset/change
+    if len(password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
+    if len(password.encode("utf-8")) > 72:
+        raise HTTPException(status_code=400, detail="Password must be at most 72 bytes")
+
+def _hash_token(raw: str) -> str:
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+@router.post("/auth/forgot-password")
+async def forgot_password(body: ForgotPasswordRequest, session: AsyncSession = Depends(get_session)):
+    generic = {"message": "If that email is registered, a reset link has been sent."}
+    email = body.email.lower()
+    user = (await session.execute(select(User).where(User.email == email))).scalar_one_or_none()
+    if not user or user.is_banned:
+        return generic
+    now = datetime.now(timezone.utc)
+    recent = (await session.execute(
+        select(func.count()).select_from(PasswordResetToken).where(
+            PasswordResetToken.user_id == user.id,
+            PasswordResetToken.created_at > now - timedelta(hours=1),
+        )
+    )).scalar_one()
+    if recent >= RESET_MAX_PER_HOUR:
+        return generic
+    raw = secrets.token_urlsafe(32)
+    await session.execute(
+        PasswordResetToken.__table__.update()
+        .where(PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None))
+        .values(used_at=now)
+    )
+    session.add(PasswordResetToken(user_id=user.id, token_hash=_hash_token(raw), expires_at=now + RESET_TOKEN_TTL))
+    await session.commit()
+    link = f"{FRONTEND_URL}/reset-password?token={raw}"
+    await send_email(
+        email,
+        "Reset your BidCa password",
+        f"We received a request to reset your BidCa password.\n\nUse this link within 1 hour:\n{link}\n\nIf you did not request this, you can ignore this email.",
+        f'<p>We received a request to reset your BidCa password.</p><p><a href="{link}">Reset your password</a> (valid for 1 hour).</p><p>If you did not request this, you can ignore this email.</p>',
+    )
+    return generic
+
+@router.post("/auth/reset-password")
+async def reset_password(body: ResetPasswordRequest, session: AsyncSession = Depends(get_session)):
+    validate_new_password(body.new_password)
+    now = datetime.now(timezone.utc)
+    tok = (await session.execute(
+        select(PasswordResetToken).where(PasswordResetToken.token_hash == _hash_token(body.token)).with_for_update()
+    )).scalar_one_or_none()
+    if not tok or tok.used_at is not None or tok.expires_at <= now:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset link")
+    user = await session.get(User, tok.user_id)
+    if not user:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset link")
+    user.password_hash = hash_password(body.new_password)
+    tok.used_at = now
+    await session.execute(delete(LoginAttempt).where(LoginAttempt.identifier == user.email.lower()))
+    await session.commit()
+    return {"message": "Password has been reset"}
+
+@router.post("/auth/change-password")
+async def change_password(body: ChangePasswordRequest, user: dict = Depends(get_current_user), session: AsyncSession = Depends(get_session)):
+    row = await session.get(User, user["_id"])
+    if not row or not verify_password(body.current_password, row.password_hash):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    validate_new_password(body.new_password)
+    row.password_hash = hash_password(body.new_password)
+    await session.commit()
+    return {"message": "Password updated"}

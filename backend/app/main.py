@@ -7,6 +7,8 @@ from app.pg import session_scope, engine
 from app.seed import seed_admin
 from app.realtime import sio
 from datetime import datetime, timezone
+import asyncio
+from app.jobs import run_scheduler
 from app.routers import meta, auth, uploads, listings, bidding, engagement, dashboard, admin
 
 fastapi_app = FastAPI(title="BidCa.ca API - Full Auction Platform")
@@ -18,10 +20,19 @@ async def startup():
     async with session_scope() as s:
         await seed_admin(s)
 
+    fastapi_app.state.scheduler_task = asyncio.create_task(run_scheduler())
+
     logger.info("BidCa.ca Full Auction Platform API started")
 
 @fastapi_app.on_event("shutdown")
 async def shutdown():
+    task = getattr(fastapi_app.state, "scheduler_task", None)
+    if task:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
     await engine.dispose()
 
 # Include routers (all under /api)

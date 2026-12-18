@@ -30,59 +30,67 @@ def _lock_listing(listing_id: str):
     return select(Listing).where(Listing.id == listing_id).with_for_update()
 
 
-# Proxy Bidding System
-@router.post("/listings/{listing_id}/bid")
-async def place_bid(listing_id: str, bid: BidCreate, user: dict = Depends(get_current_user),
-                    session: AsyncSession = Depends(get_session)):
-    # One transaction: lock the listing row, read state, write everything, commit once.
-    listing = (await session.execute(_lock_listing(listing_id))).scalar_one_or_none()
+class BidError(Exception):
+    """A bid was rejected (the route turns this into HTTP 400)."""
+    def __init__(self, detail: str):
+        super().__init__(detail)
+        self.detail = detail
 
-    if not listing:
-        raise HTTPException(status_code=404, detail="Listing not found")
 
+class BidResult:
+    def __init__(self, response: dict, notifications: list, broadcast: Optional[dict]):
+        self.response = response
+        self.notifications = notifications  # [(user_id, type, message)]
+        self.broadcast = broadcast
+
+
+async def apply_bid(session: AsyncSession, listing: Listing, user_id: str, user_name: str,
+                    max_bid: float) -> BidResult:
+    """Validate and apply a proxy bid on an already row-locked listing. Does not commit.
+    Raises BidError on rejection. Caller commits, then calls publish_bid_result()."""
     if listing.status != "active":
-        raise HTTPException(status_code=400, detail="This auction is not active")
+        raise BidError("This auction is not active")
 
     if listing.listing_type == "fixed_price":
-        raise HTTPException(status_code=400, detail="This is a fixed-price listing")
+        raise BidError("This is a fixed-price listing")
 
     # Check if auction has ended
     if datetime.now(timezone.utc) > listing.end_time:
-        raise HTTPException(status_code=400, detail="This auction has ended")
+        raise BidError("This auction has ended")
 
     # Check seller can't bid on own auction
-    if str(listing.seller_id) == user["_id"]:
-        raise HTTPException(status_code=400, detail="You cannot bid on your own auction")
+    if str(listing.seller_id) == user_id:
+        raise BidError("You cannot bid on your own auction")
 
     current_bid = float(listing.current_bid)
     bid_increment = get_bid_increment(current_bid)
     min_bid = current_bid + bid_increment if listing.bid_count > 0 else current_bid
 
-    if bid.max_bid < min_bid:
-        raise HTTPException(status_code=400, detail=f"Minimum bid is ${min_bid:.2f}")
+    if max_bid < min_bid:
+        raise BidError(f"Minimum bid is ${min_bid:.2f}")
 
     # Proxy bidding logic
     current_max_bid = float(listing.highest_bidder_max_bid or 0)
     current_highest_bidder = listing.highest_bidder_id
 
-    if current_highest_bidder and str(current_highest_bidder) == user["_id"]:
+    if current_highest_bidder and str(current_highest_bidder) == user_id:
         # User is already highest bidder, just update their max
-        if bid.max_bid <= current_max_bid:
-            raise HTTPException(status_code=400, detail="Your new maximum must be higher than your current maximum bid")
+        if max_bid <= current_max_bid:
+            raise BidError("Your new maximum must be higher than your current maximum bid")
 
-        listing.highest_bidder_max_bid = _money(bid.max_bid)
-        await session.commit()
-        return {"message": "Maximum bid updated", "current_bid": current_bid, "your_max_bid": bid.max_bid}
+        listing.highest_bidder_max_bid = _money(max_bid)
+        return BidResult(
+            {"message": "Maximum bid updated", "current_bid": current_bid, "your_max_bid": max_bid}, [], None)
 
     notifications = []
 
     # Calculate new current bid
     if current_max_bid > 0:
-        if bid.max_bid > current_max_bid:
+        if max_bid > current_max_bid:
             # New bidder wins, set price to previous max + increment
-            new_current_bid = min(current_max_bid + bid_increment, bid.max_bid)
-            new_highest_bidder = user["_id"]
-            new_max_bid = bid.max_bid
+            new_current_bid = min(current_max_bid + bid_increment, max_bid)
+            new_highest_bidder = user_id
+            new_max_bid = max_bid
 
             # Notify outbid user
             if current_highest_bidder:
@@ -93,20 +101,20 @@ async def place_bid(listing_id: str, bid: BidCreate, user: dict = Depends(get_cu
                 ))
         else:
             # Current bidder stays, auto-bid up to new bid
-            new_current_bid = min(bid.max_bid + bid_increment, current_max_bid)
+            new_current_bid = min(max_bid + bid_increment, current_max_bid)
             new_highest_bidder = current_highest_bidder
             new_max_bid = current_max_bid
 
             # Notify the new bidder they were outbid immediately
             notifications.append((
-                user["_id"],
+                user_id,
                 "outbid",
                 f"You were outbid on '{listing.title}'. Current bid: ${new_current_bid:.2f}",
             ))
     else:
         new_current_bid = float(listing.starting_bid)
-        new_highest_bidder = user["_id"]
-        new_max_bid = bid.max_bid
+        new_highest_bidder = user_id
+        new_max_bid = max_bid
 
     # Check reserve price
     reserve_met = True
@@ -118,11 +126,11 @@ async def place_bid(listing_id: str, bid: BidCreate, user: dict = Depends(get_cu
 
     # Bid record
     session.add(Bid(
-        listing_id=listing_id,
-        bidder_id=user["_id"],
-        bidder_name=user["full_name"],
+        listing_id=listing.id,
+        bidder_id=user_id,
+        bidder_name=user_name,
         amount=_money(new_current_bid),
-        max_bid=_money(bid.max_bid),
+        max_bid=_money(max_bid),
         is_auto_bid=False,
     ))
 
@@ -130,39 +138,58 @@ async def place_bid(listing_id: str, bid: BidCreate, user: dict = Depends(get_cu
     listing.current_bid = _money(new_current_bid)
     listing.bid_increment = _money(new_bid_increment)
     listing.highest_bidder_id = new_highest_bidder
-    if str(new_highest_bidder) == user["_id"]:
-        listing.highest_bidder_name = user["full_name"]
+    if str(new_highest_bidder) == user_id:
+        listing.highest_bidder_name = user_name
     listing.highest_bidder_max_bid = _money(new_max_bid)
     listing.reserve_met = reserve_met
     listing.bid_count = Listing.bid_count + 1
 
     # User stats (atomic increment)
     await session.execute(
-        update(User).where(User.id == user["_id"]).values(total_bids_placed=User.total_bids_placed + 1)
+        update(User).where(User.id == user_id).values(total_bids_placed=User.total_bids_placed + 1)
     )
 
-    await session.commit()
-
-    # After commit: notifications and broadcasts
-    for uid, ntype, msg in notifications:
-        await create_notification(uid, ntype, msg, listing_id)
-
-    await broadcast_bid_update(listing_id, {
-        "listing_id": listing_id,
+    return BidResult({
+        "message": "Bid placed successfully",
+        "current_bid": new_current_bid,
+        "your_max_bid": max_bid,
+        "is_winning": str(new_highest_bidder) == user_id,
+        "reserve_met": reserve_met
+    }, notifications, {
+        "listing_id": listing.id,
         "current_bid": new_current_bid,
         "bid_count": new_bid_count,
         "bid_increment": new_bid_increment,
         "reserve_met": reserve_met,
-        "bidder_name": user["full_name"][:1] + "***"
+        "bidder_name": user_name[:1] + "***"
     })
 
-    return {
-        "message": "Bid placed successfully",
-        "current_bid": new_current_bid,
-        "your_max_bid": bid.max_bid,
-        "is_winning": str(new_highest_bidder) == user["_id"],
-        "reserve_met": reserve_met
-    }
+
+async def publish_bid_result(listing_id: str, result: BidResult):
+    for uid, ntype, msg in result.notifications:
+        await create_notification(uid, ntype, msg, listing_id)
+    if result.broadcast:
+        await broadcast_bid_update(listing_id, result.broadcast)
+
+
+# Proxy Bidding System
+@router.post("/listings/{listing_id}/bid")
+async def place_bid(listing_id: str, bid: BidCreate, user: dict = Depends(get_current_user),
+                    session: AsyncSession = Depends(get_session)):
+    # One transaction: lock the listing row, read state, write everything, commit once.
+    listing = (await session.execute(_lock_listing(listing_id))).scalar_one_or_none()
+
+    if not listing:
+        raise HTTPException(status_code=404, detail="Listing not found")
+
+    try:
+        result = await apply_bid(session, listing, user["_id"], user["full_name"], bid.max_bid)
+    except BidError as e:
+        raise HTTPException(status_code=400, detail=e.detail)
+
+    await session.commit()
+    await publish_bid_result(listing_id, result)
+    return result.response
 
 
 # Sniper Bid (stored only; nothing executes them)
@@ -185,7 +212,7 @@ async def create_sniper_bid(listing_id: str, sniper: SniperBidCreate, user: dict
         raise HTTPException(status_code=400, detail="Sniper bid time has already passed")
 
     session.add(SniperBid(
-        listing_id=listing_id,
+        listing_id=listing.id,
         user_id=user["_id"],
         max_bid=_money(sniper.max_bid),
         minutes_before_end=sniper.minutes_before_end,
@@ -227,7 +254,7 @@ async def buy_it_now(listing_id: str, user: dict = Depends(get_current_user),
     listing.sold_via = "buy_it_now"
 
     session.add(Transaction(
-        listing_id=listing_id,
+        listing_id=listing.id,
         seller_id=seller_id,
         buyer_id=user["_id"],
         amount=_money(bin_price),
@@ -274,7 +301,7 @@ async def submit_best_offer(listing_id: str, offer: BestOfferCreate, user: dict 
         raise HTTPException(status_code=400, detail="You cannot make an offer on your own listing")
 
     offer_row = Offer(
-        listing_id=listing_id,
+        listing_id=listing.id,
         buyer_id=user["_id"],
         buyer_name=user["full_name"],
         amount=_money(offer.offer_amount),
@@ -325,6 +352,8 @@ async def respond_to_offer(
     offer_amount = float(offer.amount)
 
     if action == "accept":
+        if listing.status != "active":
+            raise HTTPException(status_code=400, detail="Listing is no longer active")
         offer.status = "accepted"
         listing.status = "sold"
         listing.winner_id = buyer_id
