@@ -253,7 +253,9 @@ def test_user_profile_shape(seller):
     assert r.status_code == 200
     d = r.json()
     assert set(d) == {"id", "full_name", "city", "province", "verification_badge", "seller_rating",
-                      "total_ratings", "positive_percentage", "total_sales", "active_listings", "member_since"}
+                      "total_ratings", "positive_percentage", "total_sales", "active_listings", "member_since",
+                      "display_name", "avatar_url", "verified", "id_checked", "tiers", "ratings",
+                      "completed_transactions", "preferred_exchange"}
     assert d["id"] == seller.id and d["full_name"] == seller.name
     assert isinstance(d["active_listings"], int) and is_iso(d["member_since"])
     assert "email" not in d

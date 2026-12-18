@@ -111,8 +111,8 @@ def test_feedback_flow_and_rating_update(admin):
     assert r.status_code == 200 and r.json() == {"message": "Feedback submitted"}
     # duplicate from same user
     r = buyer.post(f"/api/transactions/{tid}/feedback", json={"rating": "positive", "comment": "again"})
-    assert r.status_code == 400
-    assert r.json()["detail"] == "You have already left feedback for this transaction"
+    assert r.status_code == 409
+    assert r.json()["detail"] == "You have already rated this transaction"
     # list the seller's feedback (public)
     r = register_user("fbviewer").get(f"/api/users/{sel.id}/feedback")
     assert r.status_code == 200
@@ -120,7 +120,7 @@ def test_feedback_flow_and_rating_update(admin):
     assert d["total"] == 1 and len(d["feedback"]) == 1
     f = d["feedback"][0]
     assert set(f) == {"_id", "transaction_id", "listing_id", "from_user_id", "from_user_name", "to_user_id",
-                      "rating", "comment", "feedback_type", "created_at"}
+                      "rating", "comment", "feedback_type", "created_at", "from_user_public_name"}
     assert f["transaction_id"] == tid and f["listing_id"] == lst["_id"]
     assert f["from_user_id"] == buyer.id and f["to_user_id"] == sel.id
     assert f["feedback_type"] == "buyer_to_seller" and f["rating"] == "positive" and f["comment"] == "Great"

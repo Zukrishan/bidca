@@ -11,6 +11,7 @@ from app.models import Listing, Bid, Watchlist, User, Report
 from app.serialize import to_dict, to_dicts, listing_dict, mask_name
 from app.deps import get_current_user, get_optional_user
 from app.constants import calculate_positive_percentage, get_bid_increment, CATEGORIES
+from app.reputation import reputation
 from app.schemas import AuctionCreate, ReportCreate, ListingEdit
 
 router = APIRouter()
@@ -67,7 +68,7 @@ async def create_listing(listing: AuctionCreate, user: dict = Depends(get_curren
         seller_id=user["_id"],
         seller_name=user["full_name"],
         seller_city=user["city"],
-        seller_verified=user.get("verification_badge", False),
+        seller_verified=(await reputation(session, user["_id"]))["verified"],  # computed: 2+ completed transactions
         seller_rating=user.get("seller_rating", 0),
         seller_total_ratings=user.get("total_ratings", 0),
         seller_positive_pct=calculate_positive_percentage(user),
@@ -370,6 +371,8 @@ async def get_listing(listing_id: str, request: Request, session: AsyncSession =
     # Get seller info
     seller = await session.get(User, obj.seller_id)
     if seller:
+        rep = await reputation(session, seller.id)
+        listing["seller_verified"] = rep["verified"]
         listing["seller_info"] = {
             "full_name": seller.full_name,
             "city": seller.city,
@@ -378,6 +381,9 @@ async def get_listing(listing_id: str, request: Request, session: AsyncSession =
             "positive_percentage": calculate_positive_percentage(
                 {"total_ratings": seller.total_ratings or 0, "positive_ratings": seller.positive_ratings or 0}),
             "verification_badge": seller.verification_badge,
+            "id_checked": rep["id_checked"],
+            "verified": rep["verified"],
+            "tiers": rep["tiers"],
             "total_sales": seller.total_sales or 0,
             "member_since": seller.created_at.isoformat() if seller.created_at else None
         }

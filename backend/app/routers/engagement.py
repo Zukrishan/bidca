@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy import select, update, delete, func, case, literal, cast, Float
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -5,7 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.pg import get_session
 from app.models import Listing, Watchlist, SavedSearch, Notification, Transaction, Feedback, User
-from app.serialize import to_dict, to_dicts
+from app.serialize import to_dict, to_dicts, mask_name
+from app.reputation import reputation, refresh_seller_snapshot
+from app.constants import calculate_positive_percentage
 from app.deps import get_current_user
 from app.schemas import SavedSearchCreate, FeedbackCreate, DeliveryUpdate
 from app.realtime import create_notification
@@ -127,12 +131,33 @@ async def set_delivery(transaction_id: str, body: DeliveryUpdate, user: dict = D
     return result
 
 
-# Feedback System
+# Ratings (feedback). Stored as positive / neutral / negative; shown as green / yellow / red.
+async def _apply_outcome(session, transaction) -> bool:
+    """Set the transaction status from every rating it has. Returns True when the status changed.
+    Any red -> failed; else any yellow -> disputed; else any green -> completed."""
+    ratings = set((await session.execute(
+        select(Feedback.rating).where(Feedback.transaction_id == transaction.id))).scalars().all())
+    if "negative" in ratings:
+        status = "failed"
+    elif "neutral" in ratings:
+        status = "disputed"
+    elif "positive" in ratings:
+        status = "completed"
+    else:
+        return False
+    if transaction.status == status:
+        return False
+    transaction.status = status
+    transaction.completed_at = datetime.now(timezone.utc) if status == "completed" else None
+    return True
+
+
 @router.post("/transactions/{transaction_id}/feedback")
 async def leave_feedback(transaction_id: str, feedback: FeedbackCreate, user: dict = Depends(get_current_user),
                          session: AsyncSession = Depends(get_session)):
+    # Row lock: two quick submits from the same user can't both pass the "already rated" check.
     transaction = (await session.execute(
-        select(Transaction).where(Transaction.id == transaction_id))).scalar_one_or_none()
+        select(Transaction).where(Transaction.id == transaction_id).with_for_update())).scalar_one_or_none()
     if not transaction:
         raise HTTPException(status_code=404, detail="Transaction not found")
 
@@ -149,13 +174,14 @@ async def leave_feedback(transaction_id: str, feedback: FeedbackCreate, user: di
         select(Feedback.id).where(Feedback.transaction_id == transaction_id, Feedback.from_user_id == user["_id"])
     )).first()
     if existing:
-        raise HTTPException(status_code=400, detail="You have already left feedback for this transaction")
+        raise HTTPException(status_code=409, detail="You have already rated this transaction")
 
     session.add(Feedback(
         transaction_id=transaction_id, listing_id=transaction.listing_id, from_user_id=user["_id"],
         from_user_name=user["full_name"], to_user_id=target_id, rating=feedback.rating,
         comment=feedback.comment, feedback_type=feedback_type,
     ))
+    await session.flush()
 
     # One atomic UPDATE: bump counters and recompute rating from the new values.
     # Weighted score: positive=5, neutral=3, negative=1 -> (5p + 3n) / total
@@ -175,7 +201,15 @@ async def leave_feedback(transaction_id: str, feedback: FeedbackCreate, user: di
             seller_rating=func.round(score * 10) / 10.0,
         )
     )
+    changed = await _apply_outcome(session, transaction)
+    if changed:
+        # Verified is computed from completed transactions: keep the listing snapshots in step
+        await refresh_seller_snapshot(session, [transaction.buyer_id, transaction.seller_id])
+    listing_id = transaction.listing_id
     await session.commit()
+
+    word = {"positive": "green (completed)", "neutral": "yellow (disputed)", "negative": "red (didn't complete)"}[feedback.rating]
+    await create_notification(target_id, "feedback", f"{user['full_name']} rated your transaction {word}", listing_id)
     return {"message": "Feedback submitted"}
 
 
@@ -183,12 +217,54 @@ async def leave_feedback(transaction_id: str, feedback: FeedbackCreate, user: di
 async def get_user_feedback(user_id: str, page: int = 1, limit: int = 20, session: AsyncSession = Depends(get_session)):
     offset = max((page - 1) * limit, 0)
     rows = (await session.execute(
-        select(Feedback).where(Feedback.to_user_id == user_id)
-        .order_by(Feedback.created_at.desc()).offset(offset).limit(max(limit, 0))
-    )).scalars().all()
+        select(Feedback, User.display_name).outerjoin(User, User.id == Feedback.from_user_id)
+        .where(Feedback.to_user_id == user_id)
+        .order_by(Feedback.created_at.desc(), Feedback.id.desc()).offset(offset).limit(max(limit, 0))
+    )).all()
     total = (await session.execute(
         select(func.count()).select_from(Feedback).where(Feedback.to_user_id == user_id))).scalar_one()
-    return {"feedback": to_dicts(rows), "total": total}
+    out = []
+    for f, handle in rows:
+        d = to_dict(f)
+        # the rater's public name: their chosen handle, else a masked version of their name
+        d["from_user_public_name"] = handle or mask_name(f.from_user_name)
+        out.append(d)
+    return {"feedback": out, "total": total}
+
+
+# Public profile: nothing private here (no email, postal code, bids or watchlist)
+@router.get("/users/{user_id}/profile")
+async def get_user_profile(user_id: str, session: AsyncSession = Depends(get_session)):
+    row = await session.get(User, user_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="User not found")
+    active_listings = (await session.execute(
+        select(func.count()).select_from(Listing).where(Listing.seller_id == row.id, Listing.status == "active")
+    )).scalar_one()
+    rep = await reputation(session, row.id)
+    name = row.display_name or row.full_name
+    return {
+        "id": row.id,
+        "full_name": name,           # the public name: display name, else full name
+        "display_name": name,
+        "avatar_url": row.avatar_url,
+        "city": row.city,
+        "province": row.province or "British Columbia",
+        "member_since": row.created_at.isoformat() if row.created_at else None,
+        "verified": rep["verified"],
+        "id_checked": rep["id_checked"],
+        "verification_badge": rep["id_checked"],  # older name for id_checked
+        "tiers": rep["tiers"],
+        "ratings": {k: rep[k] for k in ("green", "yellow", "red", "total_ratings", "green_percentage")},
+        "completed_transactions": rep["completed_transactions"],
+        "seller_rating": row.seller_rating or 0,
+        "total_ratings": row.total_ratings or 0,
+        "positive_percentage": calculate_positive_percentage(
+            {"total_ratings": row.total_ratings, "positive_ratings": row.positive_ratings}),
+        "total_sales": row.total_sales or 0,
+        "active_listings": active_listings,
+        "preferred_exchange": row.preferred_exchange or [],
+    }
 
 
 @router.get("/notifications")
