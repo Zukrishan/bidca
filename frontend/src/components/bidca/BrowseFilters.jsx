@@ -64,10 +64,6 @@ export default function BrowseFilters({ params, setParam, setMany, categories, c
             <option value="">Anywhere in BC</option>
             {cities.map((c) => <option key={c} value={c}>{c}</option>)}
           </select></label>
-        <label className="mt-3 flex items-center gap-2.5">
-          <input type="checkbox" checked={params.get("free_shipping") === "true"} onChange={(e) => setParam("free_shipping", e.target.checked ? "true" : "")} className="h-[18px] w-[18px] accent-[#111]" />
-          Free shipping only
-        </label>
       </div>
     </div>
   );

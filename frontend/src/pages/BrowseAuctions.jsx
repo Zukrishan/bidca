@@ -13,7 +13,7 @@ import { withId, GridSkeleton, InlineError } from "../components/bidca/HomeParts
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "../components/ui/sheet";
 
 const SORTS = [["ending_soonest", "Ending soonest"], ["newly_listed", "Newly listed"], ["lowest_price", "Price: low to high"], ["highest_price", "Price: high to low"], ["most_bids", "Most bids"]];
-const FILTER_KEYS = ["q", "category", "city", "min_price", "max_price", "listing_type", "condition", "free_shipping"];
+const FILTER_KEYS = ["q", "category", "city", "min_price", "max_price", "listing_type", "condition"];
 const LIMIT = 24;
 
 export default function BrowseAuctions() {
@@ -68,7 +68,6 @@ export default function BrowseAuctions() {
     if (g("condition")) c.push(["condition", CONDITIONS.find((x) => x[0] === g("condition"))?.[1] || g("condition")]);
     if (g("listing_type")) c.push(["listing_type", g("listing_type") === "auction" ? "Auction" : g("listing_type") === "fixed_price" ? "Buy It Now" : g("listing_type")]);
     if (g("min_price") || g("max_price")) c.push(["price", `${g("min_price") ? formatCAD(g("min_price")) : "Any"} - ${g("max_price") ? formatCAD(g("max_price")) : "Any"}`]);
-    if (g("free_shipping")) c.push(["free_shipping", "Free shipping"]);
     return c;
   }, [params]);
   const removeChip = (k) => setMany(k === "price" ? { min_price: "", max_price: "" } : { [k]: "" });

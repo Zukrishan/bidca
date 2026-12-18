@@ -16,14 +16,14 @@ from app.pg import session_scope
 # cta path may contain {listing}; it falls back to the dashboard path when there is no listing id.
 EMAILS = {
     "outbid":          ("outbid", "You've been outbid", "Bid again", "/auctions/{listing}"),
-    "auction_won":     ("won", "You won the auction", "Arrange pickup or shipping", "/dashboard"),
+    "auction_won":     ("won", "You won the auction", "Arrange the exchange", "/dashboard"),
     "offer_accepted":  ("won", "Your offer was accepted", "See your purchases", "/dashboard"),
     "offer_declined":  ("won", "Your offer was declined", "View the listing", "/auctions/{listing}"),
     "counter_offer":   ("won", "You have a counter offer", "Answer the counter offer", "/dashboard"),
     "new_offer":       ("offers", "New offer on your listing", "Review the offer", "/seller"),
     "item_sold":       ("offers", "Your item sold", "Open your seller dashboard", "/seller"),
     "item_unsold":     ("offers", "Your auction ended without a sale", "Relist it", "/seller"),
-    "delivery_chosen": ("offers", "The buyer chose how to get the item", "See the order", "/seller"),
+    "delivery_chosen": ("offers", "The buyer chose how to exchange the item", "See the order", "/seller"),
     "verification":    (None, "Your BidCa verification", "Open verification", "/verification"),
     "listing_status":  (None, "An update on your listing", "Open your seller dashboard", "/seller"),
 }

@@ -11,6 +11,7 @@ from app.serialize import to_dict, to_dicts, mask_name
 from app.reputation import reputation, refresh_seller_snapshot
 from app.constants import calculate_positive_percentage
 from app.deps import get_current_user
+from app.constants import EXCHANGE_METHODS
 from app.schemas import SavedSearchCreate, FeedbackCreate, DeliveryUpdate
 from app.realtime import create_notification
 
@@ -110,21 +111,26 @@ async def get_transaction(transaction_id: str, user: dict = Depends(get_current_
 @router.put("/transactions/{transaction_id}/delivery")
 async def set_delivery(transaction_id: str, body: DeliveryUpdate, user: dict = Depends(get_current_user),
                        session: AsyncSession = Depends(get_session)):
+    """The buyer picks one of the exchange methods the seller offered on the listing."""
     t = (await session.execute(
         select(Transaction).where(Transaction.id == transaction_id).with_for_update())).scalar_one_or_none()
     if not t:
         raise HTTPException(status_code=404, detail="Transaction not found")
     if t.buyer_id != user["_id"]:
-        raise HTTPException(status_code=403, detail="Only the buyer can set the delivery method")
+        raise HTTPException(status_code=403, detail="Only the buyer can set the exchange method")
+    listing = await session.get(Listing, t.listing_id) if t.listing_id else None
+    offered = (listing.exchange_methods if listing else None) or []
+    # Older listings were created before exchange methods existed: any known method is accepted for those
+    if offered and body.delivery_method not in offered:
+        raise HTTPException(status_code=400, detail="The seller doesn't offer that exchange method for this item")
     t.delivery_method = body.delivery_method
     t.buyer_note = (body.buyer_note or "").strip() or None
-    title = (await session.execute(select(Listing.title).where(Listing.id == t.listing_id))).scalar_one_or_none()
+    title = listing.title if listing else None
     seller_id, listing_id = t.seller_id, t.listing_id
     await session.commit()
     result = to_dict(t)
 
-    how = "pickup" if body.delivery_method == "pickup" else "shipping"
-    msg = f"{user['full_name']} chose {how} for '{title or 'your item'}'"
+    msg = f"{user['full_name']} chose {EXCHANGE_METHODS[body.delivery_method]} for '{title or 'your item'}'"
     if result["buyer_note"]:
         msg += f": {result['buyer_note'][:200]}"
     await create_notification(seller_id, "delivery_chosen", msg, listing_id)

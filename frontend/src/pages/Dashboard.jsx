@@ -12,6 +12,7 @@ import EmptyState from "../components/bidca/EmptyState";
 import Spinner from "../components/bidca/Spinner";
 import { RatingMark } from "../components/bidca/Reputation";
 import { formatDate } from "../lib/format";
+import { exchangeLabel } from "../components/bidca/ExchangeMethods";
 
 const TABS = [
   ["active", "Active"],
@@ -206,9 +207,9 @@ export default function Dashboard() {
           smallRow(
             p._id,
             p.listing,
-            <>Won for <span className={`${mono} text-ink`}>{formatCAD(p.amount)}</span>{p.created_at ? ` · ${formatDate(p.created_at)}` : ""} · {p.delivery_method ? (p.delivery_method === "ship" ? "Shipping chosen" : "Pickup chosen") : "Delivery not arranged yet"}</>,
+            <>Won for <span className={`${mono} text-ink`}>{formatCAD(p.amount)}</span>{p.created_at ? ` · ${formatDate(p.created_at)}` : ""} · {p.delivery_method ? `${exchangeLabel(p.delivery_method)} chosen` : "Exchange not arranged yet"}</>,
             <Link to={`/purchases/${p._id}`} className={`${pill} ${p.delivery_method ? "border border-line-strong text-ink hover:text-ink" : "bg-red text-white hover:bg-red-text hover:text-white"}`}>
-              {p.delivery_method ? "View order" : "Arrange delivery"}
+              {p.delivery_method ? "View order" : "Arrange exchange"}
             </Link>
           )
         )}
@@ -278,7 +279,7 @@ export default function Dashboard() {
       <div className="grid grid-cols-2 overflow-hidden rounded-[18px] border border-line lg:grid-cols-4" data-testid="dash-stats">
         <Stat label="Active bids" value={active.length} sub={`${winningCount} winning · ${active.length - winningCount} outbid`} />
         <Stat label="Committed" value={formatCAD(committed)} sub="Current bids you lead" />
-        <Stat label="Won, awaiting delivery" value={awaiting} sub="Arrange pickup or shipping" tone={awaiting ? "text-red-text" : undefined} />
+        <Stat label="Won, awaiting exchange" value={awaiting} sub="Agree how to exchange" tone={awaiting ? "text-red-text" : undefined} />
         <Stat label="Won in total" value={formatCAD(wonTotal)} sub={`${purchases.length} item${purchases.length === 1 ? "" : "s"}`} />
       </div>
 
