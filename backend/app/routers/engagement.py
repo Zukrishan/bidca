@@ -6,7 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.pg import get_session
 from app.models import Listing, Watchlist, SavedSearch, Notification, Transaction, Feedback, User
 from app.serialize import to_dict, to_dicts
-from app.deps import get_current_user
+from app.deps import get_current_user, get_verified_user
+from app.serialize import public_name
 from app.schemas import SavedSearchCreate, FeedbackCreate, DeliveryUpdate
 from app.realtime import create_notification
 
@@ -96,9 +97,9 @@ async def get_transaction(transaction_id: str, user: dict = Depends(get_current_
     )).first() is not None
     d = to_dict(t)
     d["listing"] = to_dict(listing)
-    d["seller"] = {"id": seller.id, "full_name": seller.full_name, "city": seller.city,
+    d["seller"] = {"id": seller.id, "full_name": public_name(seller), "city": seller.city,
                    "seller_rating": seller.seller_rating, "total_ratings": seller.total_ratings}
-    d["buyer"] = {"id": buyer.id, "full_name": buyer.full_name, "city": buyer.city}
+    d["buyer"] = {"id": buyer.id, "full_name": public_name(buyer), "city": buyer.city}
     d["my_feedback_left"] = left
     return d
 
@@ -129,7 +130,7 @@ async def set_delivery(transaction_id: str, body: DeliveryUpdate, user: dict = D
 
 # Feedback System
 @router.post("/transactions/{transaction_id}/feedback")
-async def leave_feedback(transaction_id: str, feedback: FeedbackCreate, user: dict = Depends(get_current_user),
+async def leave_feedback(transaction_id: str, feedback: FeedbackCreate, user: dict = Depends(get_verified_user),
                          session: AsyncSession = Depends(get_session)):
     transaction = (await session.execute(
         select(Transaction).where(Transaction.id == transaction_id))).scalar_one_or_none()
@@ -153,7 +154,7 @@ async def leave_feedback(transaction_id: str, feedback: FeedbackCreate, user: di
 
     session.add(Feedback(
         transaction_id=transaction_id, listing_id=transaction.listing_id, from_user_id=user["_id"],
-        from_user_name=user["full_name"], to_user_id=target_id, rating=feedback.rating,
+        from_user_name=public_name(user), to_user_id=target_id, rating=feedback.rating,
         comment=feedback.comment, feedback_type=feedback_type,
     ))
 

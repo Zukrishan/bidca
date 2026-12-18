@@ -9,7 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.pg import get_session
 from app.models import Listing, Bid, Watchlist, User, Report
 from app.serialize import to_dict, to_dicts, listing_dict, mask_name
-from app.deps import get_current_user, get_optional_user
+from app.deps import get_current_user, get_optional_user, get_verified_user
+from app.serialize import public_name
 from app.constants import calculate_positive_percentage, get_bid_increment, CATEGORIES
 from app.schemas import AuctionCreate, ReportCreate, ListingEdit
 
@@ -23,7 +24,7 @@ def _like(q: str) -> str:
 
 # Listings/Auctions
 @router.post("/listings", status_code=201)
-async def create_listing(listing: AuctionCreate, user: dict = Depends(get_current_user),
+async def create_listing(listing: AuctionCreate, user: dict = Depends(get_verified_user),
                          session: AsyncSession = Depends(get_session)):
     # Fixed price: the price is buy_it_now_price; starting_bid mirrors it and there is no reserve
     if listing.listing_type == "fixed_price":
@@ -65,7 +66,7 @@ async def create_listing(listing: AuctionCreate, user: dict = Depends(get_curren
         start_time=now,
         end_time=now + timedelta(days=listing.duration_days),
         seller_id=user["_id"],
-        seller_name=user["full_name"],
+        seller_name=public_name(user),
         seller_city=user["city"],
         seller_verified=user.get("verification_badge", False),
         seller_rating=user.get("seller_rating", 0),
@@ -371,7 +372,7 @@ async def get_listing(listing_id: str, request: Request, session: AsyncSession =
     seller = await session.get(User, obj.seller_id)
     if seller:
         listing["seller_info"] = {
-            "full_name": seller.full_name,
+            "full_name": public_name(seller),
             "city": seller.city,
             "seller_rating": seller.seller_rating or 0,
             "total_ratings": seller.total_ratings or 0,
@@ -387,7 +388,7 @@ async def get_listing(listing_id: str, request: Request, session: AsyncSession =
 
 # Relist Item
 @router.post("/listings/{listing_id}/relist")
-async def relist_item(listing_id: str, duration_days: int = 7, user: dict = Depends(get_current_user),
+async def relist_item(listing_id: str, duration_days: int = 7, user: dict = Depends(get_verified_user),
                       session: AsyncSession = Depends(get_session)):
     listing = await session.get(Listing, listing_id)
     if not listing:
@@ -418,7 +419,7 @@ async def relist_item(listing_id: str, duration_days: int = 7, user: dict = Depe
 
 # Reporting
 @router.post("/listings/{listing_id}/report")
-async def report_listing(listing_id: str, report: ReportCreate, user: dict = Depends(get_current_user),
+async def report_listing(listing_id: str, report: ReportCreate, user: dict = Depends(get_verified_user),
                          session: AsyncSession = Depends(get_session)):
     listing = await session.get(Listing, listing_id)
     if not listing:

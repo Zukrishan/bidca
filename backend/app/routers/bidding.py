@@ -8,7 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.pg import get_session
 from app.models import Listing, Bid, SniperBid, Offer, Transaction, User
-from app.deps import get_current_user
+from app.deps import get_current_user, get_verified_user
+from app.serialize import public_name
 from app.constants import get_bid_increment
 from app.schemas import BidCreate, SniperBidCreate, BestOfferCreate, CounterResponse
 from app.serialize import to_dict, to_dicts
@@ -175,7 +176,7 @@ async def publish_bid_result(listing_id: str, result: BidResult):
 
 # Proxy Bidding System
 @router.post("/listings/{listing_id}/bid")
-async def place_bid(listing_id: str, bid: BidCreate, user: dict = Depends(get_current_user),
+async def place_bid(listing_id: str, bid: BidCreate, user: dict = Depends(get_verified_user),
                     session: AsyncSession = Depends(get_session)):
     # One transaction: lock the listing row, read state, write everything, commit once.
     listing = (await session.execute(_lock_listing(listing_id))).scalar_one_or_none()
@@ -184,7 +185,7 @@ async def place_bid(listing_id: str, bid: BidCreate, user: dict = Depends(get_cu
         raise HTTPException(status_code=404, detail="Listing not found")
 
     try:
-        result = await apply_bid(session, listing, user["_id"], user["full_name"], bid.max_bid)
+        result = await apply_bid(session, listing, user["_id"], public_name(user), bid.max_bid)
     except BidError as e:
         raise HTTPException(status_code=400, detail=e.detail)
 
@@ -195,7 +196,7 @@ async def place_bid(listing_id: str, bid: BidCreate, user: dict = Depends(get_cu
 
 # Sniper Bid (stored only; nothing executes them)
 @router.post("/listings/{listing_id}/sniper-bid")
-async def create_sniper_bid(listing_id: str, sniper: SniperBidCreate, user: dict = Depends(get_current_user),
+async def create_sniper_bid(listing_id: str, sniper: SniperBidCreate, user: dict = Depends(get_verified_user),
                             session: AsyncSession = Depends(get_session)):
     if _malformed_id(listing_id):
         raise HTTPException(status_code=404, detail="Listing not found")
@@ -227,7 +228,7 @@ async def create_sniper_bid(listing_id: str, sniper: SniperBidCreate, user: dict
 
 # Buy It Now
 @router.post("/listings/{listing_id}/buy-now")
-async def buy_it_now(listing_id: str, user: dict = Depends(get_current_user),
+async def buy_it_now(listing_id: str, user: dict = Depends(get_verified_user),
                      session: AsyncSession = Depends(get_session)):
     listing = (await session.execute(_lock_listing(listing_id))).scalar_one_or_none()
 
@@ -289,7 +290,7 @@ async def buy_it_now(listing_id: str, user: dict = Depends(get_current_user),
 
 # Best Offer
 @router.post("/listings/{listing_id}/best-offer")
-async def submit_best_offer(listing_id: str, offer: BestOfferCreate, user: dict = Depends(get_current_user),
+async def submit_best_offer(listing_id: str, offer: BestOfferCreate, user: dict = Depends(get_verified_user),
                             session: AsyncSession = Depends(get_session)):
     if _malformed_id(listing_id):
         raise HTTPException(status_code=404, detail="Listing not found")
@@ -304,7 +305,7 @@ async def submit_best_offer(listing_id: str, offer: BestOfferCreate, user: dict 
     offer_row = Offer(
         listing_id=listing.id,
         buyer_id=user["_id"],
-        buyer_name=user["full_name"],
+        buyer_name=public_name(user),
         amount=_money(offer.offer_amount),
         message=offer.message,
         status="pending",
@@ -365,7 +366,7 @@ async def respond_to_offer(
     offer_id: str,
     action: Literal["accept", "decline", "counter"],
     counter_amount: Optional[float] = None,
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(get_verified_user),
     session: AsyncSession = Depends(get_session),
 ):
     offer = (await session.execute(select(Offer).where(Offer.id == offer_id))).scalar_one_or_none()
@@ -419,7 +420,7 @@ async def respond_to_offer(
 
 
 @router.put("/offers/{offer_id}/counter-response")
-async def respond_to_counter(offer_id: str, body: CounterResponse, user: dict = Depends(get_current_user),
+async def respond_to_counter(offer_id: str, body: CounterResponse, user: dict = Depends(get_verified_user),
                              session: AsyncSession = Depends(get_session)):
     offer = (await session.execute(select(Offer).where(Offer.id == offer_id))).scalar_one_or_none()
     if not offer:
