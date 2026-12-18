@@ -113,19 +113,31 @@ def client() -> httpx.Client:
     return httpx.Client(base_url=BASE_URL, timeout=30)
 
 
+def use_token(c: httpx.Client, r: httpx.Response):
+    # Cookies are Secure on https sites, so a client talking plain http inside the container would drop them.
+    token = r.cookies.get("access_token")
+    if not token:
+        die("no access token in the login response")
+    c.headers["Authorization"] = f"Bearer {token}"
+
+
 def login(email: str, password: str) -> httpx.Client:
     c = client()
-    check(c.post("/api/auth/login", json={"email": email, "password": password}), f"login {email}")
+    r = c.post("/api/auth/login", json={"email": email, "password": password})
+    check(r, f"login {email}")
+    use_token(c, r)
     return c
 
 
 def make_user(u: dict) -> httpx.Client:
     password = secrets.token_urlsafe(18)  # never reused: removal goes through the database
     c = client()
-    check(c.post("/api/auth/register", json=dict(
+    r = c.post("/api/auth/register", json=dict(
         email=u["email"], password=password, full_name="Sample Account", city=u["city"],
         postal_code=u["postal_code"], province="British Columbia", age_confirmed=True, terms_accepted=True,
-    )), f"register {u['email']}")
+    ))
+    check(r, f"register {u['email']}")
+    use_token(c, r)
     asyncio.run(db(
         "UPDATE users SET email_verified = true, email_verified_at = now(), onboarding_completed_at = now() WHERE email = :e",
         e=u["email"]))
