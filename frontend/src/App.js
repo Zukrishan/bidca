@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, lazy, Suspense } from "react";
 import "@/App.css";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import axios from "axios";
@@ -6,17 +6,32 @@ import { Toaster } from "sonner";
 
 // Pages
 import Home from "./pages/Home";
-import Login from "./pages/Login";
-import Register from "./pages/Register";
-import Dashboard from "./pages/Dashboard";
-import CreateListing from "./pages/CreateListing";
-import AuctionDetail from "./pages/AuctionDetail";
-import BrowseAuctions from "./pages/BrowseAuctions";
-import Verification from "./pages/Verification";
-import AdminPanel from "./pages/AdminPanel";
-import SellerDashboard from "./pages/SellerDashboard";
-import Watchlist from "./pages/Watchlist";
-import UserProfile from "./pages/UserProfile";
+const Login = lazy(() => import("./pages/Login"));
+const Register = lazy(() => import("./pages/Register"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const CreateListing = lazy(() => import("./pages/CreateListing"));
+const AuctionDetail = lazy(() => import("./pages/AuctionDetail"));
+const BrowseAuctions = lazy(() => import("./pages/BrowseAuctions"));
+const Verification = lazy(() => import("./pages/Verification"));
+const AdminPanel = lazy(() => import("./pages/AdminPanel"));
+const SellerDashboard = lazy(() => import("./pages/SellerDashboard"));
+const Watchlist = lazy(() => import("./pages/Watchlist"));
+const UserProfile = lazy(() => import("./pages/UserProfile"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const Notifications = lazy(() => import("./pages/Notifications"));
+const Checkout = lazy(() => import("./pages/Checkout"));
+const Settings = lazy(() => import("./pages/Settings"));
+const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
+const Welcome = lazy(() => import("./pages/Welcome"));
+const HowItWorks = lazy(() => import("./pages/HowItWorks"));
+const Safety = lazy(() => import("./pages/Safety"));
+const Contact = lazy(() => import("./pages/Contact"));
+const Legal = lazy(() => import("./pages/Legal"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+import Spinner from "./components/bidca/Spinner";
+import VerifyEmailBanner from "./components/bidca/VerifyEmailBanner";
+import usePageTitle from "./hooks/usePageTitle";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || window.location.origin;
 export const API = `${BACKEND_URL}/api`;
@@ -44,8 +59,12 @@ export const useAuth = () => {
 };
 
 // Format API error helper
+export const EMAIL_UNVERIFIED_DETAIL = "Please confirm your email address first.";
+
 export function formatApiErrorDetail(detail) {
   if (detail == null) return "Something went wrong. Please try again.";
+  // The server blocks bids, offers, listings, ratings and reports until the email is confirmed; point to the banner
+  if (detail === EMAIL_UNVERIFIED_DETAIL) return `${detail} Use the banner at the top of the page to get a new link.`;
   if (typeof detail === "string") return detail;
   if (Array.isArray(detail))
     return detail.map((e) => (e && typeof e.msg === "string" ? e.msg : JSON.stringify(e))).filter(Boolean).join(" ");
@@ -117,11 +136,7 @@ function ProtectedRoute({ children, adminOnly = false }) {
   const location = useLocation();
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
+    return <Spinner fullPage />;
   }
 
   if (!user) {
@@ -135,12 +150,51 @@ function ProtectedRoute({ children, adminOnly = false }) {
   return children;
 }
 
+// Scroll to top on route change
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
+
+// Titles for routes whose page does not set its own (detail pages call usePageTitle themselves)
+const ROUTE_TITLES = {
+  "/": "", "/login": "Sign in", "/register": "Create your account", "/auctions": "Browse auctions",
+  "/forgot-password": "Forgot password", "/reset-password": "Choose a new password", "/how-it-works": "How it works",
+  "/safety": "Buying and selling safely", "/contact": "Contact us", "/terms": "Terms of service", "/privacy": "Privacy policy",
+  "/dashboard": "My bids", "/seller": "Listings and offers", "/watchlist": "Watchlist", "/create-listing": "Sell an item",
+  "/verification": "Verify your identity", "/verify-email": "Confirm your email", "/welcome": "Welcome", "/admin": "Admin", "/notifications": "Notifications", "/settings": "Settings",
+};
+const DYNAMIC = /^\/(auctions|users|purchases|listings)\/./;
+
+function RouteTitle() {
+  const { pathname } = useLocation();
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  const known = Object.prototype.hasOwnProperty.call(ROUTE_TITLES, path);
+  usePageTitle(known ? ROUTE_TITLES[path] : DYNAMIC.test(path) ? undefined : "Page not found");
+  return null;
+}
+
+function PageFallback() {
+  return (
+    <div className="flex min-h-[60vh] items-center justify-center" role="status" aria-label="Loading">
+      <Spinner />
+    </div>
+  );
+}
+
 // App Component
 function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <ScrollToTop />
+        <RouteTitle />
         <Toaster position="top-right" richColors />
+        <VerifyEmailBanner />
+        <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
@@ -148,6 +202,14 @@ function App() {
           <Route path="/auctions" element={<BrowseAuctions />} />
           <Route path="/auctions/:id" element={<AuctionDetail />} />
           <Route path="/users/:id" element={<UserProfile />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/how-it-works" element={<HowItWorks />} />
+          <Route path="/safety" element={<Safety />} />
+          <Route path="/contact" element={<Contact />} />
+          <Route path="/verify-email" element={<VerifyEmail />} />
+          <Route path="/terms" element={<Legal doc="terms" />} />
+          <Route path="/privacy" element={<Legal doc="privacy" />} />
           <Route
             path="/dashboard"
             element={
@@ -176,7 +238,7 @@ function App() {
             path="/create-listing"
             element={
               <ProtectedRoute>
-                <CreateListing />
+                <CreateListing mode="create" />
               </ProtectedRoute>
             }
           />
@@ -196,8 +258,49 @@ function App() {
               </ProtectedRoute>
             }
           />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route
+            path="/notifications"
+            element={
+              <ProtectedRoute>
+                <Notifications />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/purchases/:transactionId"
+            element={
+              <ProtectedRoute>
+                <Checkout />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/welcome"
+            element={
+              <ProtectedRoute>
+                <Welcome />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <ProtectedRoute>
+                <Settings />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/listings/:id/edit"
+            element={
+              <ProtectedRoute>
+                <CreateListing mode="edit" />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<NotFound />} />
         </Routes>
+        </Suspense>
       </AuthProvider>
     </BrowserRouter>
   );

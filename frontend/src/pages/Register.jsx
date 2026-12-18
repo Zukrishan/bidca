@@ -1,271 +1,133 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useAuth, API, formatApiErrorDetail } from "../App";
-import Navbar from "../components/layout/Navbar";
 import axios from "axios";
-import {
-  EnvelopeSimple,
-  Lock,
-  User,
-  MapPin,
-  ArrowRight,
-  Warning
-} from "@phosphor-icons/react";
 import { toast } from "sonner";
+import { useAuth, API, formatApiErrorDetail } from "../App";
+import AuthLayout, { ErrorBox } from "../components/bidca/AuthLayout";
+import Field from "../components/bidca/Field";
+
+const POSTAL_RE = /^V\d[A-Z] ?\d[A-Z]\d$/;
+
+function strength(pw) {
+  let s = 0;
+  if (pw.length >= 8) s++;
+  if (pw.length >= 12) s++;
+  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) s++;
+  if (/\d/.test(pw) && /[^A-Za-z0-9]/.test(pw)) s++;
+  return Math.min(s, 4);
+}
+const LABELS = ["Too short", "Weak", "Okay", "Good", "Strong"];
 
 export default function Register() {
   const { register } = useAuth();
   const navigate = useNavigate();
-
-  const [formData, setFormData] = useState({
-    email: "",
-    password: "",
-    confirmPassword: "",
-    full_name: "",
-    city: "",
-    postal_code: ""
-  });
+  const [f, setF] = useState({ full_name: "", email: "", password: "", city: "", postal_code: "" });
   const [cities, setCities] = useState([]);
+  const [agree, setAgree] = useState(false);
+  const [adult, setAdult] = useState(false);
+  const [errors, setErrors] = useState({});
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    fetchCities();
+    axios.get(`${API}/cities`).then(({ data }) => setCities(data.cities || [])).catch(() => {});
   }, []);
 
-  const fetchCities = async () => {
-    try {
-      const { data } = await axios.get(`${API}/cities`);
-      setCities(data.cities || []);
-    } catch (error) {
-      console.error("Error fetching cities:", error);
-    }
-  };
+  const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
+  const score = useMemo(() => (f.password ? (f.password.length < 8 ? 0 : Math.max(1, strength(f.password))) : -1), [f.password]);
+  const barColor = ["bg-bad-fg", "bg-warn-fg", "bg-warn-fg", "bg-ok-fg", "bg-ok-fg"][Math.max(score, 0)];
 
-  const validatePostalCode = (code) => {
-    const cleaned = code.toUpperCase().replace(/\s/g, "");
-    if (cleaned.length !== 6) return false;
-    return cleaned.startsWith("V");
-  };
-
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     setError("");
-
-    // Validation
-    if (formData.password !== formData.confirmPassword) {
-      setError("Passwords do not match");
-      return;
-    }
-
-    if (formData.password.length < 6) {
-      setError("Password must be at least 6 characters");
-      return;
-    }
-
-    if (!validatePostalCode(formData.postal_code)) {
-      setError("Only British Columbia postal codes are accepted (starting with V)");
-      return;
-    }
-
-    setLoading(true);
-
+    const errs = {};
+    if (!f.full_name.trim()) errs.full_name = "Enter your full name.";
+    if (f.password.length < 8) errs.password = "Use at least 8 characters.";
+    if (!f.city) errs.city = "Select your city.";
+    const postal = f.postal_code.toUpperCase().trim();
+    if (!POSTAL_RE.test(postal)) errs.postal_code = "Use a BC postal code like V6B 1A1.";
+    if (!adult) errs.adult = "You must be 19 or older to use BidCa.";
+    if (!agree) errs.agree = "Please accept the Terms and Privacy Policy.";
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+    setBusy(true);
     try {
       await register({
-        email: formData.email,
-        password: formData.password,
-        full_name: formData.full_name,
-        city: formData.city,
-        postal_code: formData.postal_code
+        email: f.email.trim(), password: f.password, full_name: f.full_name.trim(),
+        city: f.city, postal_code: postal, province: "British Columbia",
+        age_confirmed: adult, terms_accepted: agree,
       });
-      toast.success("Account created successfully!");
-      navigate("/dashboard");
+      toast.success("Account created. Check your email to confirm your address.");
+      navigate("/welcome", { replace: true });
     } catch (err) {
       setError(formatApiErrorDetail(err.response?.data?.detail) || err.message);
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-muted">
-      <Navbar />
-
-      <div className="flex-1 flex items-center justify-center px-4 py-12">
-        <div className="w-full max-w-md">
-          {/* Header */}
-          <div className="text-center mb-8">
-            <div className="flex justify-center mb-4">
-              <img src="/logo_bidca.png" alt="BidCa.ca" className="h-16 w-auto" />
+    <AuthLayout wide title="Create account" subtitle="For British Columbia residents.">
+      <ErrorBox testId="register-error">{error}</ErrorBox>
+      <form onSubmit={submit} className="flex flex-col gap-3.5" noValidate>
+        <Field label="Full name" autoComplete="name" required inputClassName="h-[46px]" value={f.full_name}
+          onChange={set("full_name")} error={errors.full_name} data-testid="register-name" />
+        <Field label="Email" type="email" autoComplete="email" required inputClassName="h-[46px]" value={f.email}
+          onChange={set("email")} data-testid="register-email" />
+        <div>
+          <Field label="Password" type="password" autoComplete="new-password" required inputClassName="h-[46px]"
+            value={f.password} onChange={set("password")} error={errors.password} hint="At least 8 characters."
+            data-testid="register-password" />
+          {score >= 0 && (
+            <div className="mt-2" aria-live="polite">
+              <div className="flex gap-1" aria-hidden="true">
+                {[1, 2, 3, 4].map((i) => (
+                  <span key={i} className={`h-1 flex-1 rounded-sm ${score >= i ? barColor : "bg-line"}`} />
+                ))}
+              </div>
+              <div className="mt-1 text-xs text-ink-2">{LABELS[score]}</div>
             </div>
-            <h1 className="font-heading text-2xl font-bold" data-testid="register-title">
-              Create Your Account
-            </h1>
-            <p className="text-muted-foreground mt-2">
-              Join BC's trusted auction community
-            </p>
+          )}
+        </div>
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-[1.3fr_1fr]">
+          <Field as="select" label="City" required inputClassName="h-[46px]" value={f.city}
+            onChange={set("city")} error={errors.city} data-testid="register-city">
+            <option value="">Select city</option>
+            {cities.map((c) => <option key={c} value={c}>{c}</option>)}
+          </Field>
+          <Field label="Postal code" required placeholder="V6B 1A1" autoComplete="postal-code"
+            inputClassName="h-[46px] font-mono" value={f.postal_code}
+            onChange={(e) => setF((p) => ({ ...p, postal_code: e.target.value.toUpperCase() }))}
+            error={errors.postal_code} data-testid="register-postal" />
+        </div>
+        <div className="flex flex-col gap-3">
+          <div>
+            <label className="flex items-start gap-2.5 text-[13px] leading-snug text-ink-2">
+              <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)}
+                aria-invalid={errors.adult ? true : undefined} data-testid="register-age"
+                className="mt-0.5 h-[18px] w-[18px] flex-none accent-ink" />
+              <span>I'm 19 or older <span aria-hidden="true" className="text-red-text">*</span></span>
+            </label>
+            {errors.adult && <p role="alert" className="mt-1 text-xs font-medium text-red-text">{errors.adult}</p>}
           </div>
-
-          {/* BC Only Notice */}
-          <div className="mb-6 p-4 bg-primary/10 border border-primary/20 flex items-start gap-3">
-            <MapPin className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" weight="fill" />
-            <div className="text-sm">
-              <p className="font-medium text-foreground">BC Residents Only</p>
-              <p className="text-muted-foreground">This platform is exclusively for British Columbia residents.</p>
-            </div>
-          </div>
-
-          {/* Form */}
-          <div className="bg-white border border-border p-8">
-            {error && (
-              <div className="mb-6 p-4 bg-destructive/10 border border-destructive text-destructive text-sm flex items-start gap-2" data-testid="register-error">
-                <Warning className="h-5 w-5 flex-shrink-0" />
-                {error}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="space-y-5">
-              <div>
-                <label className="block text-sm font-medium mb-2" htmlFor="full_name">
-                  Full Name
-                </label>
-                <div className="relative">
-                  <User className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                  <input
-                    id="full_name"
-                    type="text"
-                    value={formData.full_name}
-                    onChange={(e) => setFormData({ ...formData, full_name: e.target.value })}
-                    className="w-full pl-10 pr-4 py-3 border border-input bg-background focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors"
-                    placeholder="John Doe"
-                    required
-                    data-testid="register-name"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-2" htmlFor="email">
-                  Email Address
-                </label>
-                <div className="relative">
-                  <EnvelopeSimple className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                  <input
-                    id="email"
-                    type="email"
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    className="w-full pl-10 pr-4 py-3 border border-input bg-background focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors"
-                    placeholder="you@example.com"
-                    required
-                    data-testid="register-email"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium mb-2" htmlFor="city">
-                    City
-                  </label>
-                  <select
-                    id="city"
-                    value={formData.city}
-                    onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                    className="w-full px-4 py-3 border border-input bg-background focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors"
-                    required
-                    data-testid="register-city"
-                  >
-                    <option value="">Select city</option>
-                    {cities.map((city) => (
-                      <option key={city} value={city}>{city}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium mb-2" htmlFor="postal_code">
-                    Postal Code
-                  </label>
-                  <input
-                    id="postal_code"
-                    type="text"
-                    value={formData.postal_code}
-                    onChange={(e) => setFormData({ ...formData, postal_code: e.target.value.toUpperCase() })}
-                    className="w-full px-4 py-3 border border-input bg-background focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors"
-                    placeholder="V6B 1A1"
-                    maxLength={7}
-                    required
-                    data-testid="register-postal"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-2" htmlFor="password">
-                  Password
-                </label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                  <input
-                    id="password"
-                    type="password"
-                    value={formData.password}
-                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                    className="w-full pl-10 pr-4 py-3 border border-input bg-background focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors"
-                    placeholder="••••••••"
-                    minLength={6}
-                    required
-                    data-testid="register-password"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-2" htmlFor="confirmPassword">
-                  Confirm Password
-                </label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                  <input
-                    id="confirmPassword"
-                    type="password"
-                    value={formData.confirmPassword}
-                    onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
-                    className="w-full pl-10 pr-4 py-3 border border-input bg-background focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors"
-                    placeholder="••••••••"
-                    required
-                    data-testid="register-confirm-password"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3 bg-primary text-white font-bold hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                data-testid="register-submit"
-              >
-                {loading ? (
-                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                ) : (
-                  <>
-                    Create Account
-                    <ArrowRight className="h-5 w-5" />
-                  </>
-                )}
-              </button>
-            </form>
-
-            <div className="mt-6 text-center text-sm">
-              <span className="text-muted-foreground">Already have an account?</span>{" "}
-              <Link to="/login" className="text-primary font-medium hover:underline" data-testid="login-link">
-                Sign In
-              </Link>
-            </div>
+          <div>
+            <label className="flex items-start gap-2.5 text-[13px] leading-snug text-ink-2">
+              <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)}
+                aria-invalid={errors.agree ? true : undefined} data-testid="register-terms"
+                className="mt-0.5 h-[18px] w-[18px] flex-none accent-ink" />
+              <span>I agree to the <Link to="/terms" className="underline">Terms of Service</Link> and <Link to="/privacy" className="underline">Privacy Policy</Link> <span aria-hidden="true" className="text-red-text">*</span></span>
+            </label>
+            {errors.agree && <p role="alert" className="mt-1 text-xs font-medium text-red-text">{errors.agree}</p>}
           </div>
         </div>
-      </div>
-    </div>
+        <button type="submit" disabled={busy} data-testid="register-submit"
+          className="inline-flex h-[50px] w-full items-center justify-center rounded-full bg-red text-base font-semibold text-white transition-colors hover:bg-red-text disabled:opacity-50">
+          {busy ? "Creating account..." : "Create account"}
+        </button>
+      </form>
+      <p className="mt-5 text-center text-sm text-ink-2">
+        Already have an account? <Link to="/login" className="font-semibold text-ink underline">Sign in</Link>
+      </p>
+    </AuthLayout>
   );
 }

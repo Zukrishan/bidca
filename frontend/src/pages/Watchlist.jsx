@@ -1,178 +1,162 @@
-import React, { useState, useEffect } from "react";
+/** Watchlist - watched listings grid + saved searches. Implements Watchlist.dc.html. */
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
-import { API, formatCAD } from "../App";
-import Navbar from "../components/layout/Navbar";
-import Footer from "../components/layout/Footer";
-import {
-  Heart,
-  Gavel,
-  Clock,
-  MapPin,
-  Trash,
-  ArrowRight
-} from "@phosphor-icons/react";
+import { toast } from "sonner";
+import { Heart, Search } from "lucide-react";
+import { API, formatCAD, formatApiErrorDetail } from "../App";
+import AppShell from "../components/layout/AppShell";
+import Countdown from "../components/bidca/Countdown";
+import EmptyState from "../components/bidca/EmptyState";
+import Spinner from "../components/bidca/Spinner";
 
-function CountdownTimer({ endTime }) {
-  const [timeLeft, setTimeLeft] = useState(calculateTimeLeft());
+function searchHref(s) {
+  const p = new URLSearchParams();
+  if (s.query) p.set("q", s.query);
+  if (s.category) p.set("category", s.category);
+  if (s.min_price != null) p.set("min_price", s.min_price);
+  if (s.max_price != null) p.set("max_price", s.max_price);
+  const qs = p.toString();
+  return `/auctions${qs ? `?${qs}` : ""}`;
+}
 
-  function calculateTimeLeft() {
-    const difference = new Date(endTime) - new Date();
-    if (difference <= 0) return { ended: true };
-    return {
-      days: Math.floor(difference / (1000 * 60 * 60 * 24)),
-      hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
-      minutes: Math.floor((difference / 1000 / 60) % 60),
-      seconds: Math.floor((difference / 1000) % 60),
-      ended: false
-    };
-  }
-
-  useEffect(() => {
-    const timer = setInterval(() => setTimeLeft(calculateTimeLeft()), 1000);
-    return () => clearInterval(timer);
-  }, [endTime]);
-
-  if (timeLeft.ended) return <span className="text-muted-foreground">Ended</span>;
-
-  const isUrgent = timeLeft.days === 0 && timeLeft.hours < 1;
-
-  return (
-    <span className={`font-mono tabular-nums ${isUrgent ? 'text-primary font-bold' : ''}`}>
-      {timeLeft.days > 0 && `${timeLeft.days}d `}
-      {String(timeLeft.hours).padStart(2, '0')}:
-      {String(timeLeft.minutes).padStart(2, '0')}:
-      {String(timeLeft.seconds).padStart(2, '0')}
-    </span>
-  );
+function searchFilters(s) {
+  const parts = [];
+  if (s.category) parts.push(s.category);
+  if (s.min_price != null || s.max_price != null)
+    parts.push(`${s.min_price != null ? formatCAD(s.min_price) : "Any"} - ${s.max_price != null ? formatCAD(s.max_price) : "Any"}`);
+  return parts.join(" · ") || "All categories";
 }
 
 export default function Watchlist() {
-  const [watchlist, setWatchlist] = useState([]);
+  const [items, setItems] = useState([]);
+  const [searches, setSearches] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [sort, setSort] = useState("ending");
 
-  useEffect(() => {
-    fetchWatchlist();
-  }, []);
-
-  const fetchWatchlist = async () => {
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(false);
     try {
-      const { data } = await axios.get(`${API}/users/me/watchlist`);
-      setWatchlist(data.watchlist || []);
-    } catch (error) {
-      console.error("Error:", error);
+      const [w, s] = await Promise.all([axios.get(`${API}/users/me/watchlist`), axios.get(`${API}/saved-searches`)]);
+      setItems(w.data.watchlist || []);
+      setSearches(s.data.saved_searches || []);
+    } catch (e) {
+      setError(true);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const removeFromWatchlist = async (listingId) => {
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const remove = async (id) => {
     try {
-      await axios.post(`${API}/listings/${listingId}/watch`);
-      setWatchlist(watchlist.filter(w => w._id !== listingId));
-    } catch (error) {
-      console.error("Error:", error);
+      await axios.post(`${API}/listings/${id}/watch`);
+      setItems((list) => list.filter((l) => l._id !== id));
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail) || "Could not update your watchlist");
     }
   };
 
+  const delSearch = async (id) => {
+    try {
+      await axios.delete(`${API}/saved-searches/${id}`);
+      setSearches((list) => list.filter((s) => s._id !== id));
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail) || "Could not delete the search");
+    }
+  };
+
+  const sorted = useMemo(() => {
+    if (sort === "recent") return items;
+    const t = (l) => (l.end_time ? new Date(l.end_time).getTime() : Infinity);
+    const ended = (l) => l.status !== "active" || t(l) < Date.now();
+    return [...items].sort((a, b) => Number(ended(a)) - Number(ended(b)) || t(a) - t(b));
+  }, [items, sort]);
+
+  const sortControl = (
+    <label className="flex items-center gap-2 text-sm text-ink-2">
+      Sort
+      <select value={sort} onChange={(e) => setSort(e.target.value)} className="h-[42px] rounded-full border border-line-strong bg-white px-3 text-sm font-semibold text-ink">
+        <option value="ending">Ending soonest</option>
+        <option value="recent">Recently added</option>
+      </select>
+    </label>
+  );
+
   return (
-    <div className="min-h-screen flex flex-col bg-muted">
-      <Navbar />
-
-      <div className="flex-1 py-8">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3 mb-6">
-            <Heart className="h-8 w-8 text-primary" weight="fill" />
-            <h1 className="font-heading text-3xl font-bold">My Watchlist</h1>
-          </div>
-
-          {loading ? (
-            <div className="space-y-4">
-              {[1, 2, 3].map(i => (
-                <div key={i} className="bg-white animate-pulse h-32" />
-              ))}
-            </div>
-          ) : watchlist.length === 0 ? (
-            <div className="text-center py-16 bg-white border border-border">
-              <Heart className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
-              <h2 className="font-heading text-xl font-bold mb-2">Your watchlist is empty</h2>
-              <p className="text-muted-foreground mb-4">
-                Save items you're interested in to track them here
-              </p>
-              <Link
-                to="/auctions"
-                className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white font-medium"
-              >
-                Browse Auctions
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            </div>
+    <AppShell title="Watchlist" actions={items.length > 1 ? sortControl : null}>
+      {loading ? (
+        <div className="flex justify-center py-20"><Spinner size={28} /></div>
+      ) : error ? (
+        <div className="rounded-2xl border border-line p-10 text-center" role="alert">
+          <p className="text-ink-2">We could not load your watchlist.</p>
+          <button type="button" onClick={load} className="mt-4 h-11 rounded-full bg-ink px-6 text-sm font-semibold text-white">Try again</button>
+        </div>
+      ) : (
+        <>
+          {sorted.length === 0 ? (
+            <EmptyState
+              icon={Heart}
+              title="Your watchlist is empty"
+              description="Tap the heart on any listing to keep an eye on it."
+              action={<Link to="/auctions" className="inline-flex h-11 items-center rounded-full bg-red px-6 font-semibold text-white hover:bg-red-text hover:text-white">Browse auctions</Link>}
+            />
           ) : (
-            <div className="space-y-4">
-              {watchlist.map(item => (
-                <div key={item._id} className="bg-white border border-border p-4 flex gap-4">
-                  <Link to={`/auctions/${item._id}`} className="w-32 h-32 bg-muted flex-shrink-0">
-                    {item.images?.[0] ? (
-                      <img src={item.images[0]} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center">
-                        <Gavel className="h-8 w-8 text-muted-foreground" />
-                      </div>
-                    )}
-                  </Link>
-                  
-                  <div className="flex-1 min-w-0">
-                    <Link to={`/auctions/${item._id}`} className="hover:text-primary">
-                      <h3 className="font-medium truncate">{item.title}</h3>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-5 md:grid-cols-3 xl:grid-cols-4" data-testid="watchlist-grid">
+              {sorted.map((l) => {
+                const over = l.status !== "active" || (l.end_time && new Date(l.end_time) < new Date());
+                return (
+                  <div key={l._id}>
+                    <Link to={`/auctions/${l._id}`} className="relative block aspect-square overflow-hidden rounded-[14px] bg-wash">
+                      {l.images?.[0] && <img src={l.images[0]} alt={l.title} className={`h-full w-full object-cover ${over ? "opacity-55" : ""}`} />}
+                      {over && <span className="absolute left-2.5 top-2.5 rounded-full bg-ink px-2.5 py-1 text-xs font-semibold text-white">Ended</span>}
                     </Link>
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
-                      <MapPin className="h-4 w-4" />
-                      <span>{item.city}</span>
-                      <span>•</span>
-                      <span className="capitalize">{item.condition?.replace('_', ' ')}</span>
+                    <div className="mt-3 flex items-start justify-between gap-2.5">
+                      <Link to={`/auctions/${l._id}`} className="text-[15px] font-semibold leading-snug text-ink hover:text-red">{l.title}</Link>
+                      <button type="button" aria-label={`Remove ${l.title} from watchlist`} onClick={() => remove(l._id)} className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-wash text-red hover:bg-line">
+                        <Heart size={16} fill="currentColor" aria-hidden="true" />
+                      </button>
                     </div>
-                    
-                    <div className="flex items-center gap-6 mt-3">
-                      <div>
-                        <p className="text-xs text-muted-foreground">Current Bid</p>
-                        <p className="font-bold text-lg">{formatCAD(item.current_bid)}</p>
-                      </div>
-                      {item.listing_type !== "fixed_price" && item.status === "active" && (
-                        <div>
-                          <p className="text-xs text-muted-foreground">Time Left</p>
-                          <CountdownTimer endTime={item.end_time} />
-                        </div>
-                      )}
-                      <div>
-                        <p className="text-xs text-muted-foreground">Bids</p>
-                        <p className="font-medium">{item.bid_count || 0}</p>
-                      </div>
+                    <div className="mt-1.5 flex items-baseline justify-between">
+                      <span className="font-mono text-[17px] font-semibold tabular-nums">{formatCAD(l.current_bid)}</span>
+                      <Countdown endTime={l.end_time} tone="red" className="text-[13px]" />
                     </div>
                   </div>
-
-                  <div className="flex flex-col gap-2">
-                    <Link
-                      to={`/auctions/${item._id}`}
-                      className="px-4 py-2 bg-primary text-white font-medium text-sm text-center hover:bg-primary/90"
-                    >
-                      View Auction
-                    </Link>
-                    <button
-                      onClick={() => removeFromWatchlist(item._id)}
-                      className="px-4 py-2 border border-border text-sm hover:border-destructive hover:text-destructive flex items-center justify-center gap-1"
-                    >
-                      <Trash className="h-4 w-4" />
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
-        </div>
-      </div>
 
-      <Footer />
-    </div>
+          <section className="mt-14">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="m-0 font-display text-2xl font-bold tracking-[-0.02em]">Saved searches</h2>
+              <span className="text-[13px] text-ink-3">Save a search from Browse to find it again here</span>
+            </div>
+            {searches.length === 0 ? (
+              <EmptyState className="mt-4" icon={Search} title="No saved searches" description="Search for something on Browse and save it to run it again in one tap." />
+            ) : (
+              <ul className="m-0 mt-4 list-none rounded-[18px] border border-line p-0">
+                {searches.map((s, i) => (
+                  <li key={s._id} className={`flex flex-wrap items-center gap-x-5 gap-y-2 px-5 py-4 sm:px-[22px] ${i ? "border-t border-line" : ""}`}>
+                    <Search size={20} strokeWidth={1.8} className="flex-none" aria-hidden="true" />
+                    <div className="min-w-0 flex-1 basis-48">
+                      <div className="font-semibold">{s.name || s.query}</div>
+                      <div className="mt-0.5 text-[13px] text-ink-3">{[s.query && `"${s.query}"`, searchFilters(s)].filter(Boolean).join(" · ")}</div>
+                    </div>
+                    <Link to={searchHref(s)} className="text-sm font-semibold text-ink underline hover:text-red">Run</Link>
+                    <button type="button" onClick={() => delSearch(s._id)} className="text-sm text-ink-3 hover:text-red">Delete</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+    </AppShell>
   );
 }

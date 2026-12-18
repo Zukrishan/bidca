@@ -1,256 +1,219 @@
-import React, { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { useAuth, API } from "../../App";
+/**
+ * Navbar - site header (default export; no props). Reads auth from useAuth().
+ * Desktop: BC strip, logo, search (navigates to /auctions?q=), Browse / How it works / Sell,
+ * signed in: notifications bell (unread dot/count from GET /notifications?limit=1), watchlist, avatar menu
+ * (Dashboard, Seller, Settings, Admin for role admin, Sign out); signed out: Sign in / Create account.
+ * Phones (< md): logo + bell + menu button opening a sheet with search and all links.
+ */
+import React, { useEffect, useRef, useState } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
-import {
-  Gavel,
-  SignOut,
-  House,
-  MagnifyingGlass,
-  Bell,
-  Plus,
-  ShieldCheck,
-  Gear,
-  Heart,
-  User,
-  Tag,
-  CaretDown,
-  List
-} from "@phosphor-icons/react";
+import { Bell, Heart, Menu, Search, LayoutDashboard, Store, Settings, ShieldCheck, LogOut } from "lucide-react";
+import { useAuth, API } from "../../App";
+import Logo from "../bidca/Logo";
+import Avatar from "../bidca/Avatar";
+import { Sheet, SheetContent, SheetTitle, SheetClose } from "../ui/sheet";
+
+const linkCls = ({ isActive }) =>
+  `text-[15px] font-medium transition-colors hover:text-red ${isActive ? "text-ink" : "text-ink-2"}`;
+
+function SearchBox({ value, onChange, onSubmit, className = "", height = "h-11" }) {
+  return (
+    <form onSubmit={onSubmit} role="search" className={`flex items-center gap-2.5 rounded-full border border-[#e2e2e2] bg-[#fafafa] px-4 ${height} ${className}`}>
+      <Search size={18} strokeWidth={2} className="flex-none text-ink-3" aria-hidden="true" />
+      <input
+        type="search"
+        aria-label="Search listings"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Search guitars, cameras, watches…"
+        className="min-w-0 flex-1 border-0 bg-transparent text-[15px] outline-none placeholder:text-ink-3"
+        data-testid="navbar-search"
+      />
+    </form>
+  );
+}
 
 export default function Navbar() {
   const { user, logout, isAuthenticated } = useAuth();
   const navigate = useNavigate();
-  const [searchQuery, setSearchQuery] = useState("");
-  const [showUserMenu, setShowUserMenu] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const location = useLocation();
+  const [q, setQ] = useState("");
+  const [unread, setUnread] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const menuRef = useRef(null);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      fetchNotifications();
-    }
-  }, [isAuthenticated]);
+    if (!isAuthenticated) { setUnread(0); return undefined; }
+    let alive = true;
+    axios.get(`${API}/notifications?limit=1`)
+      .then(({ data }) => { if (alive) setUnread(data.unread_count || 0); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [isAuthenticated, location.pathname]);
 
-  const fetchNotifications = async () => {
-    try {
-      const { data } = await axios.get(`${API}/notifications?limit=1`);
-      setUnreadCount(data.unread_count || 0);
-    } catch (error) {
-      // Ignore errors
-    }
-  };
+  useEffect(() => {
+    setMenuOpen(false);
+    setSheetOpen(false);
+  }, [location.pathname]);
 
-  const handleSearch = (e) => {
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onDoc = (e) => { if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false); };
+    const onKey = (e) => { if (e.key === "Escape") setMenuOpen(false); };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
+  }, [menuOpen]);
+
+  const submit = (e) => {
     e.preventDefault();
-    if (searchQuery.trim()) {
-      navigate(`/auctions?q=${encodeURIComponent(searchQuery)}`);
-    }
+    const term = q.trim();
+    setSheetOpen(false);
+    navigate(term ? `/auctions?q=${encodeURIComponent(term)}` : "/auctions");
   };
+
+  const handleLogout = async () => {
+    setMenuOpen(false);
+    setSheetOpen(false);
+    try { await logout(); } finally { navigate("/"); }
+  };
+
+  const bell = (
+    <Link to="/notifications" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} className="relative flex text-ink hover:text-red" data-testid="nav-notifications">
+      <Bell size={22} strokeWidth={1.75} />
+      {unread > 0 && (
+        <span className="absolute -right-2 -top-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red px-1 font-mono text-[10px] font-semibold leading-none text-white">
+          {unread > 99 ? "99+" : unread}
+        </span>
+      )}
+    </Link>
+  );
+
+  const menuItems = [
+    { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { to: "/seller", label: "Seller", icon: Store },
+    { to: "/settings", label: "Settings", icon: Settings },
+    ...(user?.role === "admin" ? [{ to: "/admin", label: "Admin", icon: ShieldCheck }] : []),
+  ];
 
   return (
-    <nav className="sticky top-0 z-50 bg-white border-b border-border shadow-sm" data-testid="navbar">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          {/* Logo */}
-          <Link to="/" className="flex items-center flex-shrink-0" data-testid="logo-link">
-            <img src="/logo_bidca.png" alt="BidCa.ca" className="h-10 sm:h-12 w-auto" />
-          </Link>
+    <header className="sticky top-0 z-50 bg-white" data-testid="navbar">
+      <div className="hidden bg-ink text-xs tracking-[0.02em] text-[#e9e9e9] md:block">
+        <div className="mx-auto flex max-w-[1280px] flex-wrap justify-center gap-x-7 gap-y-1 px-8 py-2">
+          <span>BC residents only</span><span className="text-[#8a8a8a]">·</span>
+          <span>ID-verified sellers</span><span className="text-[#8a8a8a]">·</span>
+          <span>Local pickup across the province</span>
+        </div>
+      </div>
 
-          {/* Search Bar - Desktop */}
-          <form onSubmit={handleSearch} className="hidden md:flex flex-1 max-w-xl mx-6">
-            <div className="flex w-full">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search auctions..."
-                className="flex-1 px-4 py-2 border border-r-0 border-input outline-none focus:border-primary text-sm"
-                data-testid="nav-search"
-              />
-              <button
-                type="submit"
-                className="px-4 bg-primary text-white hover:bg-primary/90 transition-colors"
-              >
-                <MagnifyingGlass className="h-5 w-5" />
-              </button>
-            </div>
-          </form>
-
-          {/* Right Side */}
-          <div className="flex items-center gap-2">
-            {/* Browse Link */}
-            <Link
-              to="/auctions"
-              className="hidden sm:flex items-center gap-1 px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-              data-testid="browse-link"
-            >
-              <List className="h-4 w-4" />
-              Browse
-            </Link>
-
+      <div className="border-b border-line">
+        {/* Desktop */}
+        <div className="mx-auto hidden max-w-[1280px] items-center gap-8 px-8 py-4 md:flex">
+          <Logo height={40} />
+          <SearchBox value={q} onChange={setQ} onSubmit={submit} className="min-w-0 flex-1" />
+          <nav aria-label="Main" className="flex items-center gap-6">
+            <NavLink to="/auctions" className={linkCls}>Browse</NavLink>
+            <NavLink to="/how-it-works" className={linkCls}>How it works</NavLink>
             {isAuthenticated ? (
               <>
-                {/* Sell Button */}
-                <Link
-                  to="/create-listing"
-                  className="hidden sm:flex items-center gap-1 px-3 py-2 bg-primary text-white text-sm font-medium hover:bg-primary/90 transition-colors"
-                  data-testid="sell-btn"
-                >
-                  <Plus className="h-4 w-4" />
-                  Sell
+                {bell}
+                <Link to="/watchlist" aria-label="Watchlist" className="flex text-ink hover:text-red" data-testid="nav-watchlist">
+                  <Heart size={22} strokeWidth={1.75} />
                 </Link>
-
-                {/* Watchlist */}
-                <Link
-                  to="/watchlist"
-                  className="p-2 text-muted-foreground hover:text-primary transition-colors"
-                  data-testid="watchlist-link"
-                >
-                  <Heart className="h-5 w-5" />
-                </Link>
-
-                {/* Notifications */}
-                <Link
-                  to="/dashboard"
-                  className="relative p-2 text-muted-foreground hover:text-primary transition-colors"
-                  data-testid="notifications-link"
-                >
-                  <Bell className="h-5 w-5" />
-                  {unreadCount > 0 && (
-                    <span className="absolute top-0 right-0 w-4 h-4 bg-primary text-white text-xs rounded-full flex items-center justify-center">
-                      {unreadCount > 9 ? '9+' : unreadCount}
-                    </span>
-                  )}
-                </Link>
-
-                {/* User Menu */}
-                <div className="relative">
+                <Link to="/create-listing" className="rounded-full bg-red px-5 py-[11px] text-[15px] font-semibold text-white hover:bg-red-text hover:text-white">Sell an item</Link>
+                <div className="relative" ref={menuRef}>
                   <button
-                    onClick={() => setShowUserMenu(!showUserMenu)}
-                    className="flex items-center gap-2 p-2 hover:bg-muted rounded transition-colors"
-                    data-testid="user-menu-btn"
+                    type="button"
+                    onClick={() => setMenuOpen((o) => !o)}
+                    aria-haspopup="menu"
+                    aria-expanded={menuOpen}
+                    aria-label="Account menu"
+                    className="flex rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                    data-testid="user-menu-button"
                   >
-                    <div className="w-8 h-8 bg-secondary text-white flex items-center justify-center font-bold text-sm">
-                      {user?.full_name?.charAt(0) || 'U'}
-                    </div>
-                    {user?.verification_badge && (
-                      <ShieldCheck className="h-4 w-4 text-primary" weight="fill" />
-                    )}
-                    <CaretDown className="h-4 w-4 text-muted-foreground" />
+                    <Avatar user={user} size={36} />
                   </button>
-
-                  {showUserMenu && (
-                    <>
-                      <div
-                        className="fixed inset-0 z-40"
-                        onClick={() => setShowUserMenu(false)}
-                      />
-                      <div className="absolute right-0 mt-2 w-56 bg-white border border-border shadow-lg z-50">
-                        <div className="p-3 border-b border-border">
-                          <p className="font-medium truncate">{user?.full_name}</p>
-                          <p className="text-sm text-muted-foreground truncate">{user?.email}</p>
-                        </div>
-                        <div className="py-2">
-                          <Link
-                            to="/dashboard"
-                            onClick={() => setShowUserMenu(false)}
-                            className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted transition-colors"
-                          >
-                            <House className="h-4 w-4" />
-                            Dashboard
-                          </Link>
-                          <Link
-                            to="/seller"
-                            onClick={() => setShowUserMenu(false)}
-                            className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted transition-colors"
-                          >
-                            <Tag className="h-4 w-4" />
-                            Seller Dashboard
-                          </Link>
-                          <Link
-                            to="/watchlist"
-                            onClick={() => setShowUserMenu(false)}
-                            className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted transition-colors"
-                          >
-                            <Heart className="h-4 w-4" />
-                            Watchlist
-                          </Link>
-                          <Link
-                            to="/verification"
-                            onClick={() => setShowUserMenu(false)}
-                            className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted transition-colors"
-                          >
-                            <ShieldCheck className="h-4 w-4" />
-                            Verification
-                          </Link>
-                          {user?.role === "admin" && (
-                            <Link
-                              to="/admin"
-                              onClick={() => setShowUserMenu(false)}
-                              className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted transition-colors"
-                            >
-                              <Gear className="h-4 w-4" />
-                              Admin Panel
-                            </Link>
-                          )}
-                        </div>
-                        <div className="border-t border-border py-2">
-                          <button
-                            onClick={() => {
-                              logout();
-                              setShowUserMenu(false);
-                            }}
-                            className="flex items-center gap-2 px-3 py-2 text-sm w-full text-left hover:bg-muted transition-colors text-destructive"
-                          >
-                            <SignOut className="h-4 w-4" />
-                            Sign Out
-                          </button>
+                  {menuOpen && (
+                    <div role="menu" className="absolute right-0 top-12 w-60 rounded-xl border border-line bg-white p-1.5 shadow-lg" data-testid="user-menu">
+                      <div className="flex items-center gap-3 border-b border-line px-3 pb-2.5 pt-2">
+                        <Avatar user={user} size={36} />
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-semibold" data-testid="user-menu-name">{user?.display_name || user?.full_name}</div>
+                          <div className="truncate text-xs text-ink-3">{user?.email}</div>
                         </div>
                       </div>
-                    </>
+                      <div className="py-1.5">
+                        {menuItems.map(({ to, label, icon: Icon }) => (
+                          <Link key={to} to={to} role="menuitem" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-ink hover:bg-wash hover:text-ink">
+                            <Icon size={16} strokeWidth={1.75} className="text-ink-2" />{label}
+                          </Link>
+                        ))}
+                      </div>
+                      <div className="border-t border-line pt-1.5">
+                        <button type="button" role="menuitem" onClick={handleLogout} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-wash" data-testid="logout-button">
+                          <LogOut size={16} strokeWidth={1.75} className="text-ink-2" />Sign out
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </div>
               </>
             ) : (
-              <div className="flex items-center gap-2">
-                <Link
-                  to="/login"
-                  className="px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-                  data-testid="login-link"
-                >
-                  Sign In
-                </Link>
-                <Link
-                  to="/register"
-                  className="px-3 py-2 bg-primary text-white text-sm font-medium hover:bg-primary/90 transition-colors"
-                  data-testid="register-link"
-                >
-                  Register
-                </Link>
-              </div>
+              <>
+                <Link to="/login" className="text-[15px] font-medium text-ink hover:text-red" data-testid="nav-login">Sign in</Link>
+                <Link to="/register" className="rounded-full bg-red px-5 py-[11px] text-[15px] font-semibold text-white hover:bg-red-text hover:text-white" data-testid="nav-register">Create account</Link>
+              </>
             )}
+          </nav>
+        </div>
+
+        {/* Phone */}
+        <div className="flex items-center justify-between px-5 py-4 md:hidden">
+          <Logo height={30} />
+          <div className="flex items-center gap-4">
+            {isAuthenticated && bell}
+            <button type="button" onClick={() => setSheetOpen(true)} aria-label="Open menu" className="flex text-ink" data-testid="mobile-menu-button">
+              <Menu size={24} strokeWidth={1.75} />
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Mobile Search */}
-      <div className="md:hidden px-4 pb-3">
-        <form onSubmit={handleSearch} className="flex">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search auctions..."
-            className="flex-1 px-3 py-2 border border-r-0 border-input outline-none focus:border-primary text-sm"
-          />
-          <button
-            type="submit"
-            className="px-3 bg-primary text-white"
-          >
-            <MagnifyingGlass className="h-5 w-5" />
-          </button>
-        </form>
-      </div>
-    </nav>
+      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+        <SheetContent side="right" className="w-[85vw] max-w-sm overflow-y-auto bg-white p-0">
+          <SheetTitle className="sr-only">Menu</SheetTitle>
+          <div className="px-5 pb-6 pt-5">
+            <Logo height={30} />
+            <SearchBox value={q} onChange={setQ} onSubmit={submit} height="h-[46px]" className="mt-5" />
+            <nav aria-label="Menu" className="mt-4 flex flex-col text-base font-medium">
+              {[["/auctions", "Browse"], ["/how-it-works", "How it works"], ["/create-listing", "Sell an item"]].map(([to, label]) => (
+                <SheetClose asChild key={to}><Link to={to} className="border-b border-line py-3.5 text-ink">{label}</Link></SheetClose>
+              ))}
+              {isAuthenticated && (
+                <>
+                  <SheetClose asChild><Link to="/watchlist" className="border-b border-line py-3.5 text-ink">Watchlist</Link></SheetClose>
+                  <SheetClose asChild><Link to="/notifications" className="flex items-center justify-between border-b border-line py-3.5 text-ink">Notifications{unread > 0 && <span className="font-mono text-xs text-red-text">{unread}</span>}</Link></SheetClose>
+                  {menuItems.map(({ to, label }) => (
+                    <SheetClose asChild key={to}><Link to={to} className="border-b border-line py-3.5 text-ink">{label}</Link></SheetClose>
+                  ))}
+                </>
+              )}
+            </nav>
+            <div className="mt-6">
+              {isAuthenticated ? (
+                <button type="button" onClick={handleLogout} className="h-12 w-full rounded-full border border-line-strong text-base font-semibold">Sign out</button>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  <SheetClose asChild><Link to="/register" className="flex h-12 items-center justify-center rounded-full bg-red text-base font-semibold text-white hover:text-white">Create account</Link></SheetClose>
+                  <SheetClose asChild><Link to="/login" className="flex h-12 items-center justify-center rounded-full border border-line-strong text-base font-semibold">Sign in</Link></SheetClose>
+                </div>
+              )}
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
+    </header>
   );
 }

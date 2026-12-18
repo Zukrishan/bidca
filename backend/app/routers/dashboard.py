@@ -5,7 +5,7 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.pg import get_session
-from app.models import Listing, Bid, Transaction, User
+from app.models import Listing, Bid, Offer, Transaction, User
 from app.serialize import to_dict, to_dicts
 from app.deps import get_current_user
 from app.constants import calculate_positive_percentage
@@ -110,3 +110,32 @@ async def get_seller_stats(user: dict = Depends(get_current_user), session: Asyn
         "total_ratings": user.get("total_ratings", 0),
         "positive_percentage": calculate_positive_percentage(user),
     }
+
+
+# Offers
+def _offers_with_listing(rows):
+    out = []
+    for offer, listing in rows:
+        d = to_dict(offer)
+        d["listing"] = to_dict(listing)
+        out.append(d)
+    return out
+
+
+@router.get("/users/me/offers")
+async def get_my_offers(user: dict = Depends(get_current_user), session: AsyncSession = Depends(get_session)):
+    rows = (await session.execute(
+        select(Offer, Listing).join(Listing, Listing.id == Offer.listing_id)
+        .where(Offer.buyer_id == user["_id"]).order_by(Offer.created_at.desc())
+    )).all()
+    return {"offers": _offers_with_listing(rows)}
+
+
+@router.get("/users/me/offers/incoming")
+async def get_incoming_offers(user: dict = Depends(get_current_user), session: AsyncSession = Depends(get_session)):
+    rows = (await session.execute(
+        select(Offer, Listing).join(Listing, Listing.id == Offer.listing_id)
+        .where(Listing.seller_id == user["_id"], Offer.status.in_(("pending", "countered")))
+        .order_by(Offer.created_at.desc())
+    )).all()
+    return {"offers": _offers_with_listing(rows)}

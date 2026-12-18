@@ -1,359 +1,303 @@
-import React, { useState, useEffect } from "react";
+/** Dashboard - buyer "My bids": stats, tabs (active / won / lost / snipes / offers). Implements Dashboard.dc.html. */
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { useAuth, API } from "../App";
-import Navbar from "../components/layout/Navbar";
-import Footer from "../components/layout/Footer";
 import axios from "axios";
-import {
-  User,
-  ShieldCheck,
-  Gavel,
-  Tag,
-  Clock,
-  Bell,
-  Plus,
-  MapPin,
-  CheckCircle,
-  Warning,
-  ArrowRight
-} from "@phosphor-icons/react";
+import { toast } from "sonner";
+import { Gavel, Trophy, Timer, Tag } from "lucide-react";
+import { API, useAuth, formatCAD, formatApiErrorDetail } from "../App";
+import AppShell from "../components/layout/AppShell";
+import Countdown from "../components/bidca/Countdown";
+import StatusPill from "../components/bidca/StatusPill";
+import EmptyState from "../components/bidca/EmptyState";
+import Spinner from "../components/bidca/Spinner";
+import { RatingMark } from "../components/bidca/Reputation";
+import { formatDate } from "../lib/format";
+import { exchangeLabel } from "../components/bidca/ExchangeMethods";
 
-// Countdown Timer
-function CountdownTimer({ endTime }) {
-  const [timeLeft, setTimeLeft] = useState(calculateTimeLeft());
+const TABS = [
+  ["active", "Active"],
+  ["won", "Won"],
+  ["lost", "Lost"],
+  ["snipes", "Snipes"],
+  ["offers", "Offers"],
+  ["history", "History"],
+];
+const OUTCOME = { completed: "positive", disputed: "neutral", failed: "negative" };
 
-  function calculateTimeLeft() {
-    const difference = new Date(endTime) - new Date();
-    if (difference <= 0) return { ended: true };
-    return {
-      days: Math.floor(difference / (1000 * 60 * 60 * 24)),
-      hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
-      minutes: Math.floor((difference / 1000 / 60) % 60),
-      seconds: Math.floor((difference / 1000) % 60),
-      ended: false
-    };
-  }
+const mono = "font-mono tabular-nums";
+const pill = "inline-flex h-[42px] items-center justify-center rounded-[10px] px-4 text-sm font-semibold";
 
-  useEffect(() => {
-    const timer = setInterval(() => setTimeLeft(calculateTimeLeft()), 1000);
-    return () => clearInterval(timer);
-  }, [endTime]);
-
-  if (timeLeft.ended) return <span className="text-muted-foreground">Ended</span>;
-
+function Thumb({ listing, size = 88 }) {
+  const src = listing?.images?.[0];
   return (
-    <span className="font-mono tabular-nums">
-      {timeLeft.days > 0 && `${timeLeft.days}d `}
-      {String(timeLeft.hours).padStart(2, '0')}:
-      {String(timeLeft.minutes).padStart(2, '0')}:
-      {String(timeLeft.seconds).padStart(2, '0')}
-    </span>
+    <div style={{ width: size, height: size }} className="flex-none overflow-hidden rounded-xl bg-wash">
+      {src && <img src={src} alt="" className="h-full w-full object-cover" />}
+    </div>
+  );
+}
+
+function Stat({ label, value, sub, tone }) {
+  return (
+    <div className="border-b border-line p-5 sm:border-r sm:px-6 sm:py-[22px] [&:nth-child(2n)]:border-r-0 lg:[&:nth-child(2n)]:border-r lg:last:border-r-0">
+      <div className="text-[13px] text-ink-3">{label}</div>
+      <div className={`mt-1.5 ${mono} text-[28px] font-semibold sm:text-[30px] ${tone || "text-ink"}`}>{value}</div>
+      <div className="mt-1 text-[13px] text-ink-2">{sub}</div>
+    </div>
   );
 }
 
 export default function Dashboard() {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState("bids");
-  const [bids, setBids] = useState([]);
-  const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState("active");
+  const [state, setState] = useState({ loading: true, error: false, bids: [], snipes: [], offers: [], purchases: [], sales: [] });
+  const [busy, setBusy] = useState(null);
 
-  useEffect(() => {
-    fetchData();
+  const load = useCallback(async () => {
+    setState((s) => ({ ...s, loading: true, error: false }));
+    try {
+      const [b, s, o, p, sl] = await Promise.all([
+        axios.get(`${API}/users/me/bids`),
+        axios.get(`${API}/users/me/snipes`),
+        axios.get(`${API}/users/me/offers`),
+        axios.get(`${API}/users/me/purchases`),
+        axios.get(`${API}/users/me/sales`).catch(() => ({ data: {} })),
+      ]);
+      setState({
+        loading: false,
+        error: false,
+        bids: b.data.bids || [],
+        snipes: s.data.snipes || [],
+        offers: o.data.offers || [],
+        purchases: p.data.purchases || [],
+        sales: sl.data.sales || [],
+      });
+    } catch (e) {
+      setState((s) => ({ ...s, loading: false, error: true }));
+    }
   }, []);
 
-  const fetchData = async () => {
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const { bids, snipes, offers, purchases, sales } = state;
+  const isLive = (l) => l && l.status === "active" && (!l.end_time || new Date(l.end_time) > new Date());
+  const active = useMemo(() => bids.filter((b) => isLive(b)), [bids]);
+  const lost = useMemo(() => bids.filter((b) => !isLive(b) && !b.is_winning), [bids]);
+  const pendingSnipes = snipes.filter((s) => s.status === "pending");
+  const winningCount = active.filter((b) => b.is_winning).length;
+  const committed = active.filter((b) => b.is_winning).reduce((sum, b) => sum + (b.current_bid || 0), 0);
+  const awaiting = purchases.filter((p) => !p.delivery_method).length;
+  const wonTotal = purchases.reduce((sum, p) => sum + (p.amount || 0), 0);
+  // Private ledger across both roles, newest first
+  const history = useMemo(() => [
+    ...purchases.map((p) => ({ ...p, role: "buyer" })),
+    ...sales.map((p) => ({ ...p, role: "seller" })),
+  ].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)), [purchases, sales]);
+  const counts = { active: active.length, won: purchases.length, lost: lost.length, snipes: pendingSnipes.length, offers: offers.length, history: history.length };
+
+  const cancelSnipe = async (id) => {
+    setBusy(id);
     try {
-      const [bidsRes, notifRes] = await Promise.all([
-        axios.get(`${API}/users/me/bids`),
-        axios.get(`${API}/notifications`)
-      ]);
-      setBids(bidsRes.data.bids || []);
-      setNotifications(notifRes.data.notifications || []);
-    } catch (error) {
-      console.error("Error fetching data:", error);
+      await axios.delete(`${API}/sniper-bids/${id}`);
+      toast.success("Snipe cancelled");
+      setState((s) => ({ ...s, snipes: s.snipes.filter((x) => x._id !== id) }));
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail) || "Could not cancel the snipe");
     } finally {
-      setLoading(false);
+      setBusy(null);
     }
   };
 
-  const markNotificationRead = async (id) => {
+  const respond = async (id, action) => {
+    setBusy(id);
     try {
-      await axios.put(`${API}/notifications/${id}/read`);
-      setNotifications(notifications.map(n => n._id === id ? { ...n, read: true } : n));
-    } catch (error) {
-      console.error("Error marking notification read:", error);
+      await axios.put(`${API}/offers/${id}/counter-response`, { action });
+      toast.success(action === "accept" ? "Counter offer accepted" : "Counter offer declined");
+      await load();
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail) || "Could not send your response");
+    } finally {
+      setBusy(null);
     }
   };
 
-  const markAllRead = async () => {
-    try {
-      await axios.put(`${API}/notifications/read-all`);
-      setNotifications(notifications.map(n => ({ ...n, read: true })));
-    } catch (error) {
-      console.error("Error marking all read:", error);
-    }
-  };
+  const firstName = (user?.full_name || "").split(" ")[0];
+  const hour = new Date().getHours();
+  const greeting = `${hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}${firstName ? `, ${firstName}` : ""}`;
 
-  const unreadCount = notifications.filter(n => !n.read).length;
+  const findMore = (
+    <Link to="/auctions" className="inline-flex h-11 items-center rounded-full border border-line-strong px-5 text-[15px] font-semibold text-ink hover:border-ink hover:text-ink">
+      Find more auctions
+    </Link>
+  );
 
-  return (
-    <div className="min-h-screen flex flex-col bg-muted">
-      <Navbar />
-
-      <div className="flex-1 py-8">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Profile Header */}
-          <div className="bg-white border border-border p-6 mb-6" data-testid="profile-header">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-6">
-              <div className="flex items-center justify-center w-20 h-20 bg-secondary text-white font-heading font-bold text-2xl">
-                {user?.full_name?.charAt(0) || "U"}
-              </div>
-              
-              <div className="flex-1">
-                <div className="flex items-center gap-3 mb-2">
-                  <h1 className="font-heading text-2xl font-bold">{user?.full_name}</h1>
-                  {user?.verification_badge ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-secondary text-white text-xs font-bold">
-                      <ShieldCheck className="h-4 w-4" weight="fill" />
-                      Verified
-                    </span>
-                  ) : user?.verification_status === "pending" ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-yellow-500 text-white text-xs font-bold">
-                      <Clock className="h-4 w-4" />
-                      Pending
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-muted text-muted-foreground text-xs font-bold">
-                      Unverified
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                  <span className="flex items-center gap-1">
-                    <MapPin className="h-4 w-4" />
-                    {user?.city}
-                  </span>
-                  <span>{user?.email}</span>
-                </div>
-              </div>
-
-              <div className="flex gap-3">
-                {!user?.verification_badge && user?.verification_status !== "pending" && (
-                  <Link
-                    to="/verification"
-                    className="px-4 py-2 bg-secondary text-white font-medium hover:bg-secondary/90 transition-colors flex items-center gap-2"
-                    data-testid="get-verified-btn"
-                  >
-                    <ShieldCheck className="h-5 w-5" />
-                    Get Verified
-                  </Link>
-                )}
-                <Link
-                  to="/create-listing"
-                  className="px-4 py-2 bg-primary text-white font-medium hover:bg-primary/90 transition-colors flex items-center gap-2"
-                  data-testid="create-listing-btn"
-                >
-                  <Plus className="h-5 w-5" />
-                  Sell Item
-                </Link>
-              </div>
-            </div>
+  const bidRow = (b) => {
+    const winning = b.is_winning;
+    const live = isLive(b);
+    return (
+      <li key={b._id} className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-4 gap-y-3 border-b border-line py-[18px] md:grid-cols-[88px_minmax(0,1fr)_110px_110px_120px_140px] md:gap-5" data-testid="bid-row">
+        <Thumb listing={b} />
+        <div className="min-w-0">
+          <Link to={`/auctions/${b._id}`} className="font-semibold leading-snug text-ink hover:text-red">{b.title}</Link>
+          <div className="mt-1.5 text-[13px] text-ink-3">{[b.seller_name, b.city, `${b.bid_count || 0} bids`].filter(Boolean).join(" · ")}</div>
+        </div>
+        <div className="col-span-2 grid grid-cols-3 gap-3 md:contents">
+          <div>
+            <div className="text-xs text-ink-3">Current</div>
+            <div className={`${mono} mt-0.5 text-[17px] font-semibold`}>{formatCAD(b.current_bid)}</div>
           </div>
-
-          {/* Tabs */}
-          <div className="bg-white border border-border mb-6">
-            <div className="flex border-b border-border">
-              <button
-                onClick={() => setActiveTab("bids")}
-                className={`flex-1 px-4 py-3 text-sm font-medium transition-colors ${
-                  activeTab === "bids"
-                    ? "border-b-2 border-primary text-primary"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-                data-testid="tab-bids"
-              >
-                <Gavel className="h-5 w-5 inline mr-2" />
-                My Bids
-              </button>
-              <button
-                onClick={() => setActiveTab("notifications")}
-                className={`flex-1 px-4 py-3 text-sm font-medium transition-colors relative ${
-                  activeTab === "notifications"
-                    ? "border-b-2 border-primary text-primary"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-                data-testid="tab-notifications"
-              >
-                <Bell className="h-5 w-5 inline mr-2" />
-                Notifications
-                {unreadCount > 0 && (
-                  <span className="absolute top-2 ml-1 w-5 h-5 bg-primary text-white text-xs rounded-full flex items-center justify-center">
-                    {unreadCount}
-                  </span>
-                )}
-              </button>
-            </div>
-
-            <div className="p-6">
-              {loading ? (
-                <div className="flex items-center justify-center py-12">
-                  <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-                </div>
-              ) : activeTab === "bids" ? (
-                <div>
-                  {bids.length === 0 ? (
-                    <div className="text-center py-12">
-                      <Gavel className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                      <p className="text-muted-foreground mb-4">You haven't placed any bids yet.</p>
-                      <Link
-                        to="/auctions"
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white font-medium hover:bg-primary/90 transition-colors"
-                      >
-                        Browse Auctions
-                        <ArrowRight className="h-4 w-4" />
-                      </Link>
-                    </div>
-                  ) : (
-                    <div className="space-y-4">
-                      {bids.map((bid) => (
-                        <Link
-                          key={bid.bid_id}
-                          to={`/auctions/${bid.listing_id}`}
-                          className="flex items-center gap-4 p-4 border border-border hover:border-primary transition-colors"
-                          data-testid={`bid-item-${bid.bid_id}`}
-                        >
-                          <div className="w-16 h-16 bg-muted flex-shrink-0">
-                            {bid.listing_image ? (
-                              <img src={bid.listing_image} alt="" className="w-full h-full object-cover" />
-                            ) : (
-                              <div className="w-full h-full flex items-center justify-center">
-                                <Gavel className="h-6 w-6 text-muted-foreground" />
-                              </div>
-                            )}
-                          </div>
-                          
-                          <div className="flex-1 min-w-0">
-                            <h3 className="font-medium truncate">{bid.listing_title}</h3>
-                            <p className="text-sm text-muted-foreground">
-                              Your bid: <span className="font-bold text-foreground">${bid.amount?.toLocaleString()}</span>
-                            </p>
-                          </div>
-
-                          <div className="text-right flex-shrink-0">
-                            {bid.is_winning ? (
-                              <span className="inline-flex items-center gap-1 text-sm text-green-600 font-medium">
-                                <CheckCircle className="h-4 w-4" />
-                                Winning
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 text-sm text-muted-foreground">
-                                <Warning className="h-4 w-4" />
-                                Outbid
-                              </span>
-                            )}
-                            <p className="text-xs text-muted-foreground mt-1">
-                              {bid.status === "active" ? (
-                                <CountdownTimer endTime={bid.end_time} />
-                              ) : (
-                                <span className="capitalize">{bid.status}</span>
-                              )}
-                            </p>
-                          </div>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div>
-                  {notifications.length > 0 && (
-                    <div className="flex justify-end mb-4">
-                      <button
-                        onClick={markAllRead}
-                        className="text-sm text-primary hover:underline"
-                        data-testid="mark-all-read-btn"
-                      >
-                        Mark all as read
-                      </button>
-                    </div>
-                  )}
-                  {notifications.length === 0 ? (
-                    <div className="text-center py-12">
-                      <Bell className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                      <p className="text-muted-foreground">No notifications yet.</p>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {notifications.map((notif) => (
-                        <div
-                          key={notif._id}
-                          onClick={() => !notif.read && markNotificationRead(notif._id)}
-                          className={`p-4 border cursor-pointer transition-colors ${
-                            notif.read
-                              ? "border-border bg-white"
-                              : "border-primary/30 bg-primary/5"
-                          }`}
-                          data-testid={`notification-${notif._id}`}
-                        >
-                          <div className="flex items-start gap-3">
-                            <div className={`w-2 h-2 rounded-full mt-2 ${notif.read ? 'bg-muted' : 'bg-primary'}`} />
-                            <div className="flex-1">
-                              <p className="text-sm">{notif.message}</p>
-                              <p className="text-xs text-muted-foreground mt-1">
-                                {new Date(notif.created_at).toLocaleDateString()}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+          <div>
+            <div className="text-xs text-ink-3">Your max</div>
+            <div className={`${mono} mt-0.5 text-[17px]`}>{b.my_max_bid != null ? formatCAD(b.my_max_bid) : "-"}</div>
           </div>
-
-          {/* Quick Actions */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <Link
-              to="/seller"
-              className="p-6 bg-white border border-border hover:border-primary transition-colors flex items-center gap-4"
-              data-testid="seller-dashboard-link"
-            >
-              <Tag className="h-8 w-8 text-primary" />
-              <div>
-                <h3 className="font-medium">Seller Dashboard</h3>
-                <p className="text-sm text-muted-foreground">Manage your listings</p>
-              </div>
-            </Link>
-            <Link
-              to="/auctions"
-              className="p-6 bg-white border border-border hover:border-primary transition-colors flex items-center gap-4"
-              data-testid="browse-link"
-            >
-              <Gavel className="h-8 w-8 text-primary" />
-              <div>
-                <h3 className="font-medium">Browse Auctions</h3>
-                <p className="text-sm text-muted-foreground">Find great deals</p>
-              </div>
-            </Link>
-            <Link
-              to="/verification"
-              className="p-6 bg-white border border-border hover:border-primary transition-colors flex items-center gap-4"
-              data-testid="verification-link"
-            >
-              <ShieldCheck className="h-8 w-8 text-primary" />
-              <div>
-                <h3 className="font-medium">Verification</h3>
-                <p className="text-sm text-muted-foreground">Build trust</p>
-              </div>
-            </Link>
+          <div>
+            {live ? <StatusPill status={winning ? "winning" : "outbid"} /> : <StatusPill status={winning ? "sold" : "ended"} label={winning ? "Won" : "Ended"} />}
+            {live && <div className="mt-1.5 text-xs"><Countdown endTime={b.end_time} /></div>}
           </div>
         </div>
+        <div className="col-span-2 md:col-span-1">
+          {live ? (
+            <Link
+              to={`/auctions/${b._id}`}
+              className={`${pill} w-full ${winning ? "border border-line-strong bg-white text-ink hover:border-ink hover:text-ink" : "bg-red text-white hover:bg-red-text hover:text-white"}`}
+            >
+              {winning ? "Raise max" : "Bid again"}
+            </Link>
+          ) : (
+            <Link to={`/auctions/${b._id}`} className={`${pill} w-full border border-line-strong text-ink hover:text-ink`}>View</Link>
+          )}
+        </div>
+      </li>
+    );
+  };
+
+  const smallRow = (key, listing, body, right) => (
+    <li key={key} className="flex flex-wrap items-center gap-4 border-b border-line py-4">
+      <Thumb listing={listing} size={56} />
+      <div className="min-w-0 flex-1 basis-48">
+        <Link to={`/auctions/${listing?._id}`} className="font-semibold text-ink hover:text-red">{listing?.title}</Link>
+        <div className="mt-0.5 text-[13px] text-ink-3">{body}</div>
+      </div>
+      {right}
+    </li>
+  );
+
+  let content;
+  if (state.loading) content = <div className="flex justify-center py-20"><Spinner size={28} /></div>;
+  else if (state.error)
+    content = (
+      <div className="rounded-2xl border border-line p-10 text-center" role="alert">
+        <p className="text-ink-2">We could not load your bids.</p>
+        <button type="button" onClick={load} className="mt-4 h-11 rounded-full bg-ink px-6 text-sm font-semibold text-white">Try again</button>
+      </div>
+    );
+  else if (tab === "active")
+    content = active.length ? <ul className="m-0 list-none p-0">{active.map(bidRow)}</ul> : (
+      <EmptyState icon={Gavel} title="No active bids" description="Bid on an auction and it will show up here with a live countdown." action={findMore} />
+    );
+  else if (tab === "lost")
+    content = lost.length ? <ul className="m-0 list-none p-0">{lost.map(bidRow)}</ul> : (
+      <EmptyState icon={Gavel} title="No lost auctions" description="Auctions you bid on but did not win will appear here." />
+    );
+  else if (tab === "won")
+    content = purchases.length ? (
+      <ul className="m-0 list-none p-0">
+        {purchases.map((p) =>
+          smallRow(
+            p._id,
+            p.listing,
+            <>Won for <span className={`${mono} text-ink`}>{formatCAD(p.amount)}</span>{p.created_at ? ` · ${formatDate(p.created_at)}` : ""} · {p.delivery_method ? `${exchangeLabel(p.delivery_method)} chosen` : "Exchange not arranged yet"}</>,
+            <Link to={`/purchases/${p._id}`} className={`${pill} ${p.delivery_method ? "border border-line-strong text-ink hover:text-ink" : "bg-red text-white hover:bg-red-text hover:text-white"}`}>
+              {p.delivery_method ? "View order" : "Arrange exchange"}
+            </Link>
+          )
+        )}
+      </ul>
+    ) : <EmptyState icon={Trophy} title="Nothing won yet" description="Items you win will be listed here with the next steps." action={findMore} />;
+  else if (tab === "history")
+    content = history.length ? (
+      <ul className="m-0 list-none p-0" data-testid="history-list">
+        {history.map((t) =>
+          smallRow(
+            `${t.role}-${t._id}`,
+            t.listing,
+            <>
+              <span className="font-semibold text-ink">{t.role === "seller" ? "Sold" : "Bought"}</span> for <span className={`${mono} text-ink`}>{formatCAD(t.amount)}</span>
+              {t.created_at ? ` · ${formatDate(t.created_at)}` : ""}
+              {t.role === "seller" && t.buyer_name ? ` · to ${t.buyer_name}` : ""}
+            </>,
+            <div className="flex flex-wrap items-center gap-3">
+              {OUTCOME[t.status] ? <RatingMark rating={OUTCOME[t.status]} /> : <StatusPill status="pending" label="Awaiting ratings" />}
+              <Link to={`/purchases/${t._id}`} className={`${pill} border border-line-strong text-ink hover:text-ink`}>View</Link>
+            </div>
+          )
+        )}
+      </ul>
+    ) : <EmptyState icon={Trophy} title="No exchanges yet" description="Things you buy or sell will be listed here, with how each one turned out." />;
+  else if (tab === "snipes")
+    content = snipes.length ? (
+      <ul className="m-0 list-none p-0">
+        {snipes.map((s) =>
+          smallRow(
+            s._id,
+            s.listing,
+            <>Snipe at <span className={`${mono} text-ink`}>{formatCAD(s.max_bid)}</span> · {s.status === "pending" ? <>closes <Countdown endTime={s.listing?.end_time} className="text-[13px]" /></> : <StatusPill status={s.status} className="align-middle" />}</>,
+            s.status === "pending" ? (
+              <button type="button" disabled={busy === s._id} onClick={() => cancelSnipe(s._id)} className="text-sm font-semibold underline hover:text-red disabled:opacity-50">Cancel</button>
+            ) : null
+          )
+        )}
+      </ul>
+    ) : <EmptyState icon={Timer} title="No scheduled snipes" description="Set a snipe on an auction to place your bid in the last moments." />;
+  else
+    content = offers.length ? (
+      <ul className="m-0 list-none p-0">
+        {offers.map((o) => {
+          const countered = o.status === "countered";
+          return smallRow(
+            o._id,
+            o.listing,
+            <>
+              You offered <span className={`${mono} text-ink`}>{formatCAD(o.amount)}</span>
+              {countered && <> · seller countered <span className={`${mono} text-ink`}>{formatCAD(o.counter_amount)}</span></>}
+              {!countered && <> · <StatusPill status={o.status} className="align-middle" /></>}
+            </>,
+            countered ? (
+              <div className="flex gap-2">
+                <button type="button" disabled={busy === o._id} onClick={() => respond(o._id, "accept")} className="h-[38px] rounded-[10px] bg-ink px-4 text-[13px] font-semibold text-white disabled:opacity-50">Accept counter</button>
+                <button type="button" disabled={busy === o._id} onClick={() => respond(o._id, "decline")} className="h-[38px] rounded-[10px] border border-line-strong px-4 text-[13px] font-semibold text-ink disabled:opacity-50">Decline</button>
+              </div>
+            ) : null
+          );
+        })}
+      </ul>
+    ) : <EmptyState icon={Tag} title="No offers yet" description="Offers you make on Best Offer listings will appear here." />;
+
+  return (
+    <AppShell title="My bids" subtitle={greeting} actions={findMore} badges={{ "/notifications": null }}>
+      <div className="grid grid-cols-2 overflow-hidden rounded-[18px] border border-line lg:grid-cols-4" data-testid="dash-stats">
+        <Stat label="Active bids" value={active.length} sub={`${winningCount} winning · ${active.length - winningCount} outbid`} />
+        <Stat label="Committed" value={formatCAD(committed)} sub="Current bids you lead" />
+        <Stat label="Won, awaiting exchange" value={awaiting} sub="Agree how to exchange" tone={awaiting ? "text-red-text" : undefined} />
+        <Stat label="Won in total" value={formatCAD(wonTotal)} sub={`${purchases.length} item${purchases.length === 1 ? "" : "s"}`} />
       </div>
 
-      <Footer />
-    </div>
+      <div role="tablist" aria-label="Bid status" className="no-scrollbar mt-9 flex gap-7 overflow-x-auto border-b border-line text-[15px]">
+        {TABS.map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            className={`-mb-px flex-none whitespace-nowrap border-b-2 pb-3.5 ${tab === key ? "border-ink font-semibold text-ink" : "border-transparent font-medium text-ink-3 hover:text-ink"}`}
+          >
+            {label} <span className="font-mono text-xs text-ink-3">{counts[key]}</span>
+          </button>
+        ))}
+      </div>
+      <div className="mt-2">{content}</div>
+    </AppShell>
   );
 }

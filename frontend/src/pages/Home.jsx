@@ -1,452 +1,198 @@
-import React, { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import React, { useState, useEffect, useCallback } from "react";
+import { Link } from "react-router-dom";
 import axios from "axios";
-import { API, useAuth, formatCAD } from "../App";
+import { API } from "../App";
 import Navbar from "../components/layout/Navbar";
 import Footer from "../components/layout/Footer";
-import {
-  MagnifyingGlass,
-  Gavel,
-  Clock,
-  Fire,
-  Star,
-  ArrowRight,
-  MapPin,
-  ShieldCheck,
-  Lightning,
-  Tag,
-  Heart,
-  Users,
-  Trophy,
-  Package
-} from "@phosphor-icons/react";
+import LotCard from "../components/bidca/LotCard";
+import Countdown from "../components/bidca/Countdown";
+import Price from "../components/bidca/Price";
+import Section from "../components/bidca/Section";
+import EmptyState from "../components/bidca/EmptyState";
+import { withId, GridSkeleton, InlineError } from "../components/bidca/HomeParts";
+import { HeroVisual, TrustStrip, Regions, LaunchPanel, Reveal } from "../components/bidca/HomeSections";
 
-// Countdown Timer Component
-function CountdownTimer({ endTime, compact = false }) {
-  const [timeLeft, setTimeLeft] = useState(calculateTimeLeft());
+const STEPS = [
+  ["01", "List it in minutes", "Photos, a starting bid and an optional reserve or Buy It Now price. An admin reviews every listing before it goes live."],
+  ["02", "Bid once, stay ahead", "Enter the most you'd pay. Proxy bidding raises your bid only as far as needed, and we tell you the moment you're outbid."],
+  ["03", "Win and meet up", "When the timer ends the highest bid wins. You and the seller agree how to exchange and pay, then rate each other."],
+];
 
-  function calculateTimeLeft() {
-    const difference = new Date(endTime) - new Date();
-    if (difference <= 0) return { days: 0, hours: 0, minutes: 0, seconds: 0, ended: true };
-    
-    return {
-      days: Math.floor(difference / (1000 * 60 * 60 * 24)),
-      hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
-      minutes: Math.floor((difference / 1000 / 60) % 60),
-      seconds: Math.floor((difference / 1000) % 60),
-      ended: false
-    };
-  }
-
-  useEffect(() => {
-    const timer = setInterval(() => setTimeLeft(calculateTimeLeft()), 1000);
-    return () => clearInterval(timer);
-  }, [endTime]);
-
-  if (timeLeft.ended) return <span className="text-muted-foreground">Ended</span>;
-
-  const isUrgent = timeLeft.days === 0 && timeLeft.hours < 1;
-
-  if (compact) {
-    return (
-      <span className={`font-mono tabular-nums ${isUrgent ? 'text-primary animate-bid-pulse font-bold' : ''}`}>
-        {timeLeft.days > 0 && `${timeLeft.days}d `}
-        {String(timeLeft.hours).padStart(2, '0')}:
-        {String(timeLeft.minutes).padStart(2, '0')}:
-        {String(timeLeft.seconds).padStart(2, '0')}
-      </span>
-    );
-  }
-
-  return (
-    <div className={`flex gap-1 ${isUrgent ? 'text-primary' : ''}`}>
-      {timeLeft.days > 0 && <span className="font-mono">{timeLeft.days}d</span>}
-      <span className="font-mono tabular-nums">
-        {String(timeLeft.hours).padStart(2, '0')}:{String(timeLeft.minutes).padStart(2, '0')}:{String(timeLeft.seconds).padStart(2, '0')}
-      </span>
-    </div>
-  );
+function useFetch(url) {
+  const [state, setState] = useState({ data: null, loading: true, error: false });
+  const load = useCallback(() => {
+    setState((s) => ({ ...s, loading: true, error: false }));
+    axios.get(`${API}${url}`)
+      .then((r) => setState({ data: r.data, loading: false, error: false }))
+      .catch(() => setState({ data: null, loading: false, error: true }));
+  }, [url]);
+  useEffect(() => { load(); }, [load]);
+  return { ...state, reload: load };
 }
 
-// Auction Card Component
-function AuctionCard({ auction }) {
-  const isUrgent = new Date(auction.end_time) - new Date() < 3600000; // Less than 1 hour
-
+function Hero({ featured, keywords }) {
+  const lot = featured && withId(featured);
   return (
-    <Link
-      to={`/auctions/${auction._id}`}
-      className="group auction-card block bg-white border border-border overflow-hidden hover:shadow-lg transition-all"
-      data-testid={`auction-card-${auction._id}`}
-    >
-      {/* Image */}
-      <div className="relative aspect-square bg-muted overflow-hidden">
-        {auction.images?.[0] ? (
-          <img
-            src={auction.images[0]}
-            alt={auction.title}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-          />
+    <section className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-10 px-5 pb-12 pt-10 sm:gap-14 sm:px-8 sm:pb-14 sm:pt-[72px]">
+      <div className="hero-rise min-w-0 flex-[1_1_480px]">
+        <p className="mb-5 text-[13px] font-semibold uppercase tracking-[0.14em] text-red">British Columbia's auction house</p>
+        <h1 className="m-0 font-display text-[44px] font-extrabold leading-[0.98] tracking-[-0.035em] text-ink sm:text-[76px]">Bid local.<br />Win something good.</h1>
+        <p className="mt-6 max-w-[520px] text-[17px] leading-[1.55] text-ink-2 sm:text-[19px]">Guitars from Kelowna, cameras from Burnaby, a walnut armchair from down the road. Set your max bid once and BidCa bids for you, one increment at a time.</p>
+        <div className="mt-8 flex flex-wrap gap-3">
+          <Link to="/auctions" className="rounded-full bg-ink px-7 py-[15px] text-base font-semibold text-white hover:bg-ink/85 hover:text-white">Browse auctions</Link>
+          <Link to="/how-it-works" className="rounded-full border border-line-strong px-6 py-[15px] text-base font-semibold text-ink hover:bg-wash">How bidding works</Link>
+        </div>
+        {keywords.length > 0 && (
+          <div className="mt-9 flex flex-wrap items-center gap-2 text-sm">
+            <span className="mr-1 text-ink-3">Popular</span>
+            {keywords.slice(0, 6).map((k) => (
+              <Link key={k} to={`/auctions?q=${encodeURIComponent(k)}`} className="rounded-full bg-wash px-3.5 py-[7px] text-ink hover:text-red">{k}</Link>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="hero-rise min-w-0 flex-[1_1_380px]">
+        {lot ? (
+          <Link to={`/auctions/${lot._id}`} className="group block text-ink hover:text-ink" data-testid="hero-featured">
+            <div className="relative aspect-[4/4.4] overflow-hidden rounded-[20px] bg-wash">
+              {lot.images?.[0] && <img src={lot.images[0]} alt={lot.title} className="h-full w-full object-cover" />}
+              <div className="absolute left-4 top-4 flex items-center gap-2 rounded-full bg-white px-3 py-[7px] text-[13px] font-semibold">
+                <span className="h-2 w-2 rounded-full bg-red" />Live · {lot.bid_count || 0} {lot.bid_count === 1 ? "bid" : "bids"}
+              </div>
+              <div className="absolute inset-x-4 bottom-4 flex items-end justify-between gap-4 rounded-[14px] bg-white/95 px-5 py-[18px]">
+                <div className="min-w-0">
+                  <div className="text-[13px] text-ink-3">Featured lot{lot.city ? ` · ${lot.city}` : ""}</div>
+                  <div className="mt-1 line-clamp-2 font-display text-lg font-bold sm:text-[22px]">{lot.title}</div>
+                </div>
+                <div className="whitespace-nowrap text-right">
+                  <div className="text-xs text-ink-3">Current bid</div>
+                  <Price amount={lot.current_bid || lot.starting_bid || 0} size="lg" />
+                  <div><Countdown endTime={lot.end_time} className="text-[13px]" /></div>
+                </div>
+              </div>
+            </div>
+          </Link>
         ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <Gavel className="h-12 w-12 text-muted-foreground" />
-          </div>
-        )}
-        
-        {/* Badges */}
-        <div className="absolute top-2 left-2 flex flex-col gap-1">
-          {auction.listing_type !== "fixed_price" && (
-            <div className={`flex items-center gap-1 px-2 py-0.5 text-xs font-bold uppercase ${isUrgent ? 'bg-primary text-white live-badge' : 'bg-secondary text-white'}`}>
-              {isUrgent && <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse" />}
-              {isUrgent ? 'Ending Soon' : 'Auction'}
-            </div>
-          )}
-          {auction.buy_it_now_price && (
-            <div className="px-2 py-0.5 bg-green-600 text-white text-xs font-bold uppercase">
-              BIN Available
-            </div>
-          )}
-        </div>
-
-        {auction.seller_verified && (
-          <div className="absolute top-2 right-2 p-1 bg-white/90 rounded-full">
-            <ShieldCheck className="h-4 w-4 text-primary" weight="fill" />
-          </div>
-        )}
-
-        {/* Watch count */}
-        {auction.watchers_count > 0 && (
-          <div className="absolute bottom-2 right-2 flex items-center gap-1 px-2 py-0.5 bg-black/70 text-white text-xs">
-            <Heart className="h-3 w-3" />
-            {auction.watchers_count}
-          </div>
+          <HeroVisual />
         )}
       </div>
-
-      {/* Content */}
-      <div className="p-3">
-        <h3 className="font-medium text-sm mb-1 line-clamp-2 group-hover:text-primary transition-colors min-h-[40px]">
-          {auction.title}
-        </h3>
-        
-        <div className="flex items-center gap-1 text-xs text-muted-foreground mb-2">
-          <MapPin className="h-3 w-3" />
-          <span>{auction.city}</span>
-          {auction.condition && (
-            <>
-              <span>•</span>
-              <span className="capitalize">{auction.condition.replace('_', ' ')}</span>
-            </>
-          )}
-        </div>
-
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-xs text-muted-foreground">
-              {auction.listing_type === "fixed_price" ? "Price" : `${auction.bid_count || 0} bids`}
-            </p>
-            <p className="font-bold text-lg bid-amount">
-              {formatCAD(auction.listing_type === "fixed_price" ? auction.buy_it_now_price : auction.current_bid)}
-            </p>
-          </div>
-          {auction.listing_type !== "fixed_price" && (
-            <div className="text-right">
-              <p className="text-xs text-muted-foreground">Time left</p>
-              <CountdownTimer endTime={auction.end_time} compact />
-            </div>
-          )}
-        </div>
-
-        {/* Reserve indicator */}
-        {auction.reserve_price && !auction.reserve_met && (
-          <p className="text-xs text-yellow-600 mt-1 font-medium">Reserve not met</p>
-        )}
-      </div>
-    </Link>
+    </section>
   );
 }
-
-// Category icons
-const categoryIcons = {
-  "Electronics": "💻",
-  "Vehicles": "🚗",
-  "Collectibles & Art": "🎨",
-  "Fashion": "👔",
-  "Home & Garden": "🏠",
-  "Sports & Outdoors": "⚽",
-  "Toys & Games": "🎮",
-  "Jewelry & Watches": "💎",
-  "Musical Instruments": "🎸",
-  "Books & Media": "📚",
-  "Tools & Equipment": "🔧",
-  "Other": "📦"
-};
 
 export default function Home() {
-  const { isAuthenticated } = useAuth();
-  const navigate = useNavigate();
-  const [searchQuery, setSearchQuery] = useState("");
-  const [featuredAuctions, setFeaturedAuctions] = useState([]);
-  const [endingSoon, setEndingSoon] = useState([]);
-  const [categories, setCategories] = useState({});
-  const [popularKeywords, setPopularKeywords] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const featured = useFetch("/listings/featured");
+  const ending = useFetch("/listings/ending-soon");
+  const popular = useFetch("/listings?sort=most_bids&limit=6");
+  const cats = useFetch("/categories");
+  const kw = useFetch("/popular-keywords");
+  const fixed = useFetch("/listings?listing_type=fixed_price&sort=newly_listed&limit=8");
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
-    try {
-      const [featuredRes, endingRes, catRes, keywordsRes] = await Promise.all([
-        axios.get(`${API}/listings/featured`),
-        axios.get(`${API}/listings/ending-soon`),
-        axios.get(`${API}/categories`),
-        axios.get(`${API}/popular-keywords`)
-      ]);
-      setFeaturedAuctions(featuredRes.data.listings || []);
-      setEndingSoon(endingRes.data.listings || []);
-      setCategories(catRes.data.categories || {});
-      setPopularKeywords(keywordsRes.data.keywords || []);
-    } catch (error) {
-      console.error("Error fetching data:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSearch = (e) => {
-    e.preventDefault();
-    if (searchQuery.trim()) {
-      navigate(`/auctions?q=${encodeURIComponent(searchQuery)}`);
-    }
-  };
+  const categories = cats.data?.categories ? Object.entries(cats.data.categories) : [];
+  const endingList = (ending.data?.listings || []).slice(0, 4);
+  const popularList = popular.data?.listings || [];
+  const fixedList = fixed.data?.listings || [];
+  const nothingLive = !ending.loading && !popular.loading && !ending.error && !popular.error
+    && endingList.length === 0 && popularList.length === 0;
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="min-h-screen bg-white text-ink" data-testid="home-page">
       <Navbar />
+      <main>
+        <Hero featured={featured.data?.listings?.[0]} keywords={kw.data?.keywords || []} />
+        <TrustStrip />
 
-      {/* Hero / Search Section */}
-      <section className="bg-secondary text-white py-8 md:py-12" data-testid="hero-section">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-6">
-            <h1 className="font-heading text-3xl md:text-4xl font-bold mb-2">
-              Canada's Trusted Auction Platform
-            </h1>
-            <p className="text-gray-300">
-              Buy and sell with confidence • BC Residents Only
-            </p>
-          </div>
-
-          {/* Search Bar */}
-          <form onSubmit={handleSearch} className="max-w-3xl mx-auto">
-            <div className="flex bg-white rounded-sm overflow-hidden">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search for items... (e.g., iPhone, vintage watch, hockey cards)"
-                className="flex-1 px-4 py-4 text-foreground outline-none"
-                data-testid="search-input"
-              />
-              <button
-                type="submit"
-                className="px-6 bg-primary text-white font-bold hover:bg-primary/90 transition-colors flex items-center gap-2"
-                data-testid="search-btn"
-              >
-                <MagnifyingGlass className="h-5 w-5" />
-                <span className="hidden sm:inline">Search</span>
-              </button>
-            </div>
-          </form>
-
-          {/* Popular Keywords */}
-          <div className="flex flex-wrap justify-center gap-2 mt-4">
-            <span className="text-gray-400 text-sm">Popular:</span>
-            {popularKeywords.slice(0, 6).map((keyword) => (
-              <Link
-                key={keyword}
-                to={`/auctions?q=${encodeURIComponent(keyword)}`}
-                className="px-3 py-1 bg-white/10 text-white text-sm hover:bg-white/20 transition-colors"
-              >
-                {keyword}
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Categories */}
-      <section className="py-8 border-b border-border" data-testid="categories-section">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-heading text-xl font-bold">Browse Categories</h2>
-            <Link to="/auctions" className="text-sm text-primary hover:underline flex items-center gap-1">
-              View All <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-12 gap-2">
-            {Object.keys(categories).map((cat) => (
-              <Link
-                key={cat}
-                to={`/auctions?category=${encodeURIComponent(cat)}`}
-                className="flex flex-col items-center p-3 bg-white border border-border hover:border-primary hover:shadow-sm transition-all text-center group"
-                data-testid={`category-${cat.toLowerCase().replace(/\s+/g, '-')}`}
-              >
-                <span className="text-2xl mb-1">{categoryIcons[cat] || "📦"}</span>
-                <span className="text-xs font-medium group-hover:text-primary transition-colors line-clamp-1">{cat}</span>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Ending Soon - Hot Auctions */}
-      {endingSoon.length > 0 && (
-        <section className="py-8 bg-gradient-to-r from-primary/5 to-orange-50" data-testid="ending-soon">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <Fire className="h-6 w-6 text-primary" weight="fill" />
-                <h2 className="font-heading text-xl font-bold">Ending Soon</h2>
-                <span className="px-2 py-0.5 bg-primary text-white text-xs font-bold rounded-full">
-                  HOT
-                </span>
+        <div className="mx-auto max-w-[1280px] px-5 pb-12 pt-14 sm:px-8 sm:pb-16 sm:pt-[72px]">
+          <Section title="Shop by category" to="/auctions" linkLabel="All categories">
+            {cats.error ? <InlineError onRetry={cats.reload} /> : (
+              <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-[repeat(auto-fill,minmax(190px,1fr))]">
+                {(cats.loading ? Array.from({ length: 12 }) : categories).map((c, i) =>
+                  cats.loading ? (
+                    <div key={i} className="min-h-[64px] bg-white p-5"><div className="h-4 w-2/3 animate-pulse rounded bg-wash" /></div>
+                  ) : (
+                    <Link key={c[0]} to={`/auctions?category=${encodeURIComponent(c[0])}`} className="block min-h-[64px] bg-white px-5 pb-[22px] pt-5 text-ink hover:bg-surface hover:text-ink">
+                      <div className="text-base font-semibold">{c[0]}</div>
+                      <div className="mt-1.5 text-[13px] leading-[1.4] text-ink-3">{c[1].slice(0, 3).join(", ")}</div>
+                    </Link>
+                  )
+                )}
               </div>
-              <Link to="/auctions?sort=ending_soonest" className="text-sm text-primary hover:underline flex items-center gap-1">
-                See All <ArrowRight className="h-4 w-4" />
-              </Link>
-            </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
-              {endingSoon.slice(0, 6).map((auction) => (
-                <AuctionCard key={auction._id} auction={auction} />
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Featured Auctions */}
-      <section className="py-8" data-testid="featured-auctions">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <Star className="h-6 w-6 text-yellow-500" weight="fill" />
-              <h2 className="font-heading text-xl font-bold">Popular Right Now</h2>
-            </div>
-            <Link to="/auctions?sort=most_bids" className="text-sm text-primary hover:underline flex items-center gap-1">
-              View All <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-
-          {loading ? (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="bg-muted animate-pulse aspect-square rounded" />
-              ))}
-            </div>
-          ) : featuredAuctions.length > 0 ? (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {featuredAuctions.map((auction) => (
-                <AuctionCard key={auction._id} auction={auction} />
-              ))}
-            </div>
-          ) : (
-            <div className="text-center py-12 bg-muted rounded">
-              <Gavel className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-              <p className="text-muted-foreground mb-4">No active auctions yet. Be the first to list!</p>
-              <Link
-                to="/create-listing"
-                className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white font-medium hover:bg-primary/90 transition-colors"
-              >
-                Create Listing
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            </div>
-          )}
+            )}
+          </Section>
         </div>
-      </section>
 
-      {/* How It Works */}
-      <section className="py-12 bg-muted" data-testid="how-it-works">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <h2 className="font-heading text-2xl font-bold text-center mb-8">How BidCa Works</h2>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-            {[
-              { icon: Users, title: "Create Account", desc: "Sign up with your BC postal code" },
-              { icon: MagnifyingGlass, title: "Find Items", desc: "Search or browse categories" },
-              { icon: Gavel, title: "Place Bids", desc: "Set your maximum, we bid for you" },
-              { icon: Trophy, title: "Win & Pay", desc: "Secure payment, local pickup or ship" }
-            ].map((step, i) => (
-              <div key={i} className="text-center">
-                <div className="w-16 h-16 bg-primary text-white rounded-full flex items-center justify-center mx-auto mb-4">
-                  <step.icon className="h-8 w-8" weight="fill" />
+        {nothingLive ? (
+          <div className="mx-auto max-w-[1280px] px-5 pb-12 sm:px-8 sm:pb-16">
+            <LaunchPanel />
+          </div>
+        ) : (
+          <>
+          <div className="border-y border-[#efefed] bg-surface">
+            <div className="mx-auto max-w-[1280px] px-5 py-12 sm:px-8 sm:py-14">
+              <Section title="Ending soon" to="/auctions?sort=ending_soonest">
+                {ending.error ? <InlineError onRetry={ending.reload} /> : ending.loading ? <GridSkeleton /> : endingList.length === 0 ? (
+                  <EmptyState title="Nothing ending in the next few hours" description="Check back soon, or browse everything that is live." action={<Link to="/auctions" className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-white hover:text-white">Browse auctions</Link>} />
+                ) : (
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-6 lg:grid-cols-4">
+                    {endingList.map((l) => <LotCard key={l._id} listing={withId(l)} />)}
+                  </div>
+                )}
+              </Section>
+            </div>
+          </div>
+
+          <div className="mx-auto max-w-[1280px] px-5 py-12 sm:px-8 sm:py-16">
+            <Section title="Most bid this week" to="/auctions?sort=most_bids">
+              {popular.error ? <InlineError onRetry={popular.reload} /> : popular.loading ? <GridSkeleton count={6} compact /> : popularList.length === 0 ? (
+                <EmptyState title="No bidding activity yet" description="Be the first to place a bid." />
+              ) : (
+                <div className="grid gap-x-6 gap-y-8 md:grid-cols-2 xl:grid-cols-3">
+                  {popularList.map((l) => <LotCard key={l._id} listing={withId(l)} variant="compact" />)}
                 </div>
-                <h3 className="font-bold mb-2">{step.title}</h3>
-                <p className="text-sm text-muted-foreground">{step.desc}</p>
-              </div>
+              )}
+            </Section>
+          </div>
+          </>
+        )}
+
+        <div className="mx-auto max-w-[1280px] px-5 pb-12 sm:px-8 sm:pb-16">
+          <Section title="Shop across BC" to="/auctions" linkLabel="All of BC">
+            <Regions />
+          </Section>
+        </div>
+
+        <section className="mx-auto max-w-[1280px] px-5 pb-16 sm:px-8 sm:pb-[72px]">
+          <div className="grid border-t border-ink md:grid-cols-3">
+            {STEPS.map(([n, t, d], i) => (
+              <Reveal key={n} delay={i * 90} className="pr-7 pt-7">
+                <div className="font-mono text-sm text-red">{n}</div>
+                <h3 className="mb-2 mt-2.5 font-display text-[22px] font-bold">{t}</h3>
+                <p className="m-0 leading-[1.55] text-ink-2">{d}</p>
+              </Reveal>
             ))}
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Why BidCa */}
-      <section className="py-12" data-testid="features">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="p-6 border border-border">
-              <ShieldCheck className="h-10 w-10 text-primary mb-4" weight="fill" />
-              <h3 className="font-bold text-lg mb-2">Verified Sellers</h3>
-              <p className="text-sm text-muted-foreground">
-                All sellers are manually verified. Look for the verified badge for extra confidence.
-              </p>
-            </div>
-            <div className="p-6 border border-border">
-              <Lightning className="h-10 w-10 text-primary mb-4" weight="fill" />
-              <h3 className="font-bold text-lg mb-2">Proxy Bidding</h3>
-              <p className="text-sm text-muted-foreground">
-                Set your max bid and we'll automatically bid for you up to that amount.
-              </p>
-            </div>
-            <div className="p-6 border border-border">
-              <Package className="h-10 w-10 text-primary mb-4" weight="fill" />
-              <h3 className="font-bold text-lg mb-2">Local & Shipping</h3>
-              <p className="text-sm text-muted-foreground">
-                Meet locally in BC or have items shipped. Your choice.
-              </p>
-            </div>
+        {fixedList.length > 0 && (
+          <div className="mx-auto max-w-[1280px] px-5 pb-16 sm:px-8 sm:pb-[72px]" data-testid="fixed-price-section">
+            <Section title="Buy it now" to="/auctions?listing_type=fixed_price" linkLabel="All fixed-price items">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-6 lg:grid-cols-4">
+                {fixedList.map((l) => <LotCard key={l._id} listing={withId(l)} />)}
+              </div>
+            </Section>
           </div>
-        </div>
-      </section>
+        )}
 
-      {/* CTA */}
-      {!isAuthenticated && (
-        <section className="py-12 bg-primary" data-testid="cta-section">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-            <h2 className="font-heading text-2xl font-bold text-white mb-4">
-              Ready to Start?
-            </h2>
-            <p className="text-white/80 mb-6">
-              Join thousands of BC residents buying and selling on BidCa.ca
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Link
-                to="/register"
-                className="px-8 py-3 bg-white text-primary font-bold hover:bg-gray-100 transition-colors"
-                data-testid="cta-register-btn"
-              >
-                Create Free Account
-              </Link>
-              <Link
-                to="/auctions"
-                className="px-8 py-3 border-2 border-white text-white font-bold hover:bg-white/10 transition-colors"
-              >
-                Browse Auctions
-              </Link>
+        <section className="mx-auto mb-16 max-w-[1280px] px-5 sm:mb-[72px] sm:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-6 rounded-3xl bg-ink p-8 text-white sm:p-12">
+            <div className="max-w-[560px]">
+              <h2 className="m-0 font-display text-[28px] font-bold tracking-[-0.02em] sm:text-4xl">Got something worth bidding on?</h2>
+              <p className="mt-3 text-[17px] leading-[1.55] text-[#bdbdbd]">Sell to buyers across BC. Finish 2 exchanges to earn the Verified badge, and check your ID to show an ID checked badge too.</p>
             </div>
+            <Link to="/create-listing" className="rounded-full bg-red px-[30px] py-4 text-base font-semibold text-white hover:bg-red-text hover:text-white">Start selling</Link>
           </div>
         </section>
-      )}
-
+      </main>
       <Footer />
     </div>
   );

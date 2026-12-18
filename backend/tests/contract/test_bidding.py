@@ -57,7 +57,7 @@ def test_first_bid_sets_price_to_starting_bid(seller, admin, buyer1):
     d = r.json()
     assert d == {"message": "Bid placed successfully", "current_bid": 10, "your_max_bid": 100,
                  "is_winning": True, "reserve_met": True}
-    l = get_listing(lst["_id"])
+    l = get_listing(lst["_id"], buyer1)
     assert l["current_bid"] == 10 and l["bid_count"] == 1
     assert l["highest_bidder_id"] == buyer1.id and l["highest_bidder_name"] == buyer1.name
     assert l["highest_bidder_max_bid"] == 100 and l["bid_increment"] == 1
@@ -77,7 +77,7 @@ def test_proxy_bidding_sequence(seller, admin, buyer1, buyer2):
     # Higher max by second bidder wins: price = min(prev max + inc(current), new max)
     r = bid(buyer2, lid, 100).json()
     assert r["current_bid"] == 55 and r["is_winning"] is True
-    l = get_listing(lid)
+    l = get_listing(lid, buyer2)
     assert l["highest_bidder_id"] == buyer2.id and l["highest_bidder_max_bid"] == 100
     assert l["highest_bidder_name"] == buyer2.name and l["current_bid"] == 55 and l["bid_count"] == 3
 
@@ -95,7 +95,7 @@ def test_leader_raising_own_max(seller, admin, buyer1):
     r = bid(buyer1, lst["_id"], 80)
     assert r.status_code == 200
     assert r.json() == {"message": "Maximum bid updated", "current_bid": 10, "your_max_bid": 80}
-    l = get_listing(lst["_id"])
+    l = get_listing(lst["_id"], buyer1)
     assert l["highest_bidder_max_bid"] == 80 and l["bid_count"] == 1
 
 
@@ -419,3 +419,34 @@ def test_offer_respond_errors(seller, anon):
     assert seller.put("/api/offers/notanid/respond", params={"action": "accept"}).status_code == 404
     assert seller.put("/api/offers/" + "0" * 24 + "/respond", params={"action": "nope"}).status_code == 422
     assert seller.put("/api/offers/" + "0" * 24 + "/respond").status_code == 422
+
+
+# ---------------- proxy max secrecy ----------------
+
+def test_leader_max_bid_is_secret(seller, admin, buyer1, buyer2):
+    lst = active_listing(seller, admin, starting_bid=10)
+    lid = lst["_id"]
+    bid(buyer1, lid, 500)
+    bid(buyer2, lid, 30)  # outbid by buyer1's proxy
+    anon = get_listing(lid)
+    assert anon["highest_bidder_id"] == buyer1.id
+    assert anon["highest_bidder_max_bid"] is None
+    assert anon["highest_bidder_name"] != buyer1.name and "***" in anon["highest_bidder_name"]
+    rival = get_listing(lid, buyer2)
+    assert rival["highest_bidder_max_bid"] is None and "***" in rival["highest_bidder_name"]
+    own = get_listing(lid, seller)
+    assert own["highest_bidder_max_bid"] is None and own["highest_bidder_name"] == buyer1.name
+    mine = get_listing(lid, buyer1)
+    assert mine["highest_bidder_max_bid"] == 500
+    browse = new_client().get("/api/listings", params={"seller_id": seller.id, "limit": 100}).json()["listings"]
+    row = next(x for x in browse if x["_id"] == lid)
+    assert row["highest_bidder_max_bid"] is None and "***" in row["highest_bidder_name"]
+
+
+def test_listings_filter_by_seller(seller, admin, buyer1):
+    lst = active_listing(seller, admin, starting_bid=10)
+    rows = new_client().get("/api/listings", params={"seller_id": seller.id, "limit": 100}).json()["listings"]
+    assert rows and all(x["seller_id"] == seller.id for x in rows)
+    assert any(x["_id"] == lst["_id"] for x in rows)
+    none = new_client().get("/api/listings", params={"seller_id": buyer1.id}).json()
+    assert all(x["seller_id"] == buyer1.id for x in none["listings"])

@@ -4,10 +4,10 @@ from conftest import active_listing, create_listing, register_user, new_client
 
 def test_owner_edit_pending(seller):
     lst = create_listing(seller)
-    r = seller.put(f"/api/listings/{lst['_id']}", json={"description": "New desc", "shipping_cost": 9})
+    r = seller.put(f"/api/listings/{lst['_id']}", json={"description": "New desc", "exchange_methods": ["etransfer", "meet_public"]})
     assert r.status_code == 200, r.text
     b = r.json()
-    assert b["description"] == "New desc" and b["shipping_cost"] == 9
+    assert b["description"] == "New desc" and b["exchange_methods"] == ["etransfer", "meet_public"]
     assert b["status"] == "pending" and b["requires_reapproval"] is False
 
 
@@ -80,3 +80,10 @@ def test_end_early_with_bids_400(seller, admin, buyer1):
     r = seller.post(f"/api/listings/{lst['_id']}/end")
     assert r.status_code == 400
     assert r.json()["detail"] == "Listings with bids can't be ended early"
+
+
+def test_fixed_price_edit_price(seller):
+    lst = create_listing(seller, listing_type="fixed_price", starting_bid=80, buy_it_now_price=80)
+    r = seller.put(f"/api/listings/{lst['_id']}", json={"starting_bid": 95, "buy_it_now_price": 95})
+    assert r.status_code == 200, r.text
+    assert r.json()["buy_it_now_price"] == 95 and r.json()["current_bid"] == 95

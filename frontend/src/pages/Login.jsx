@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { useAuth, formatApiErrorDetail } from "../App";
-import Navbar from "../components/layout/Navbar";
-import { EnvelopeSimple, Lock, ArrowRight } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import { useAuth, formatApiErrorDetail } from "../App";
+import AuthLayout, { PRIMARY_BTN, ErrorBox } from "../components/bidca/AuthLayout";
+import Field from "../components/bidca/Field";
 
 export default function Login() {
   const { login } = useAuth();
@@ -11,118 +11,63 @@ export default function Login() {
   const location = useLocation();
   const from = location.state?.from?.pathname || "/dashboard";
 
-  const [formData, setFormData] = useState({ email: "", password: "" });
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     setError("");
-    setLoading(true);
-
+    setLocked(false);
+    setBusy(true);
     try {
-      await login(formData.email, formData.password);
-      toast.success("Welcome back!");
+      await login(email.trim(), password);
+      toast.success("Welcome back");
       navigate(from, { replace: true });
     } catch (err) {
-      setError(formatApiErrorDetail(err.response?.data?.detail) || err.message);
+      if (err.response?.status === 429) {
+        setLocked(true);
+        setError(`${formatApiErrorDetail(err.response?.data?.detail)} You can also reset your password.`);
+      } else {
+        setError(formatApiErrorDetail(err.response?.data?.detail) || err.message);
+      }
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-muted">
-      <Navbar />
-
-      <div className="flex-1 flex items-center justify-center px-4 py-12">
-        <div className="w-full max-w-md">
-          {/* Header */}
-          <div className="text-center mb-8">
-            <div className="flex justify-center mb-4">
-              <img src="/logo_bidca.png" alt="BidCa.ca" className="h-16 w-auto" />
-            </div>
-            <h1 className="font-heading text-2xl font-bold" data-testid="login-title">
-              Welcome Back
-            </h1>
-            <p className="text-muted-foreground mt-2">
-              Sign in to your account to continue
-            </p>
+    <AuthLayout title="Welcome back" subtitle="Sign in to bid and track your lots.">
+      <ErrorBox testId="login-error">{!locked && error}</ErrorBox>
+      <form onSubmit={submit} className="flex flex-col gap-4" noValidate={false}>
+        <Field
+          label="Email" type="email" autoComplete="email" required inputClassName="h-12"
+          value={email} onChange={(e) => setEmail(e.target.value)} data-testid="login-email"
+        />
+        <div>
+          <div className="mb-1.5 flex justify-end">
+            <Link to="/forgot-password" className="text-[13px] font-medium text-ink-2 underline hover:text-ink">Forgot password?</Link>
           </div>
-
-          {/* Form */}
-          <div className="bg-white border border-border p-8">
-            {error && (
-              <div className="mb-6 p-4 bg-destructive/10 border border-destructive text-destructive text-sm" data-testid="login-error">
-                {error}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="space-y-5">
-              <div>
-                <label className="block text-sm font-medium mb-2" htmlFor="email">
-                  Email Address
-                </label>
-                <div className="relative">
-                  <EnvelopeSimple className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                  <input
-                    id="email"
-                    type="email"
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    className="w-full pl-10 pr-4 py-3 border border-input bg-background focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors"
-                    placeholder="you@example.com"
-                    required
-                    data-testid="login-email"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-2" htmlFor="password">
-                  Password
-                </label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                  <input
-                    id="password"
-                    type="password"
-                    value={formData.password}
-                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                    className="w-full pl-10 pr-4 py-3 border border-input bg-background focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors"
-                    placeholder="••••••••"
-                    required
-                    data-testid="login-password"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3 bg-primary text-white font-bold hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                data-testid="login-submit"
-              >
-                {loading ? (
-                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                ) : (
-                  <>
-                    Sign In
-                    <ArrowRight className="h-5 w-5" />
-                  </>
-                )}
-              </button>
-            </form>
-
-            <div className="mt-6 text-center text-sm">
-              <span className="text-muted-foreground">Don't have an account?</span>{" "}
-              <Link to="/register" className="text-primary font-medium hover:underline" data-testid="register-link">
-                Create Account
-              </Link>
-            </div>
-          </div>
+          <Field
+            label="Password" type="password" autoComplete="current-password" required inputClassName="h-12"
+            value={password} onChange={(e) => setPassword(e.target.value)} data-testid="login-password"
+          />
         </div>
-      </div>
-    </div>
+        <button type="submit" disabled={busy} className={`${PRIMARY_BTN} mt-1`} data-testid="login-submit">
+          {busy ? "Signing in..." : "Sign in"}
+        </button>
+      </form>
+      <p className="mt-5 text-center text-sm text-ink-2">
+        New to BidCa?{" "}
+        <Link to="/register" className="font-semibold text-ink underline" data-testid="register-link">Create an account</Link>
+      </p>
+      {locked && (
+        <div role="alert" data-testid="login-error" className="mt-5 rounded-xl bg-bad-bg px-3.5 py-3 text-[13px] leading-snug text-bad-fg">
+          {error}
+        </div>
+      )}
+    </AuthLayout>
   );
 }

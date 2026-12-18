@@ -216,9 +216,10 @@ def test_verification_submit_and_admin_approve(admin):
     # a verified user can't resubmit
     r = u.post("/api/verification/submit", json={"government_id_url": "a", "selfie_url": "b"})
     assert r.status_code == 400 and r.json()["detail"] == "Already verified"
-    # verification badge flows into new listings
+    # the ID check is shown separately ("ID checked"); "Verified" on listings is earned from 2 completed
+    # transactions (see test_spec_trust.py), so an ID check alone leaves it off
     lst = create_listing(u)
-    assert lst["seller_verified"] is True
+    assert lst["seller_verified"] is False
 
 
 def test_verification_reject(admin):

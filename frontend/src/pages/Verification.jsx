@@ -1,303 +1,162 @@
-import React, { useState, useEffect } from "react";
-import { useAuth, API, formatApiErrorDetail, uploadImage } from "../App";
-import Navbar from "../components/layout/Navbar";
-import Footer from "../components/layout/Footer";
+import React, { useEffect, useRef, useState, useCallback } from "react";
 import axios from "axios";
 import { toast } from "sonner";
-import {
-  ShieldCheck,
-  Camera,
-  IdentificationCard,
-  User,
-  CheckCircle,
-  Clock,
-  Warning,
-  Info,
-  Upload
-} from "@phosphor-icons/react";
+import { IdCard, Camera, ShieldCheck } from "lucide-react";
+import { useAuth, API, formatApiErrorDetail, uploadImage } from "../App";
+import AppShell from "../components/layout/AppShell";
+import Spinner from "../components/bidca/Spinner";
+import { formatDate } from "../lib/format";
+
+function Picker({ title, hint, Icon, file, onPick, inputId }) {
+  const ref = useRef(null);
+  const [preview, setPreview] = useState(null);
+  useEffect(() => {
+    if (!file) return setPreview(null);
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return (
+    <section className="rounded-2xl border border-line p-6">
+      <h2 className="text-[17px] font-semibold">{title}</h2>
+      <p className="mb-4 mt-1.5 text-sm text-ink-3">{hint}</p>
+      <input ref={ref} id={inputId} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only"
+        onChange={(e) => onPick(e.target.files?.[0] || null)} aria-label={title} />
+      {file ? (
+        <div className="flex items-center gap-3.5 rounded-[14px] bg-wash p-4">
+          {preview && <img src={preview} alt="" className="h-16 w-16 flex-none rounded-lg object-cover" />}
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-semibold">{file.name}</div>
+            <div className="font-mono text-[13px] text-ink-3">{(file.size / 1048576).toFixed(1)} MB</div>
+          </div>
+          <button type="button" onClick={() => ref.current?.click()} className="text-[13px] font-semibold underline">Replace</button>
+        </div>
+      ) : (
+        <button type="button" onClick={() => ref.current?.click()}
+          className="flex h-[188px] w-full flex-col items-center justify-center gap-2 rounded-[14px] border-[1.5px] border-dashed border-[#c9c9c9] bg-surface text-ink-2 hover:border-ink">
+          <Icon className="h-7 w-7" strokeWidth={1.6} aria-hidden="true" />
+          <span className="text-sm font-semibold">Choose a photo</span>
+          <span className="text-xs text-ink-3">JPG, PNG or WEBP, up to 10 MB</span>
+        </button>
+      )}
+    </section>
+  );
+}
 
 export default function Verification() {
   const { user, refreshUser } = useAuth();
-  const [loading, setLoading] = useState(false);
-  const [verificationStatus, setVerificationStatus] = useState(null);
-  const [governmentId, setGovernmentId] = useState(null);
+  const [status, setStatus] = useState(null);
+  const [loadErr, setLoadErr] = useState(false);
+  const [idFile, setIdFile] = useState(null);
   const [selfie, setSelfie] = useState(null);
-  const [governmentIdPreview, setGovernmentIdPreview] = useState(null);
-  const [selfiePreview, setSelfiePreview] = useState(null);
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    fetchVerificationStatus();
-  }, []);
-
-  const fetchVerificationStatus = async () => {
+  const load = useCallback(async () => {
+    setLoadErr(false);
     try {
       const { data } = await axios.get(`${API}/verification/status`);
-      setVerificationStatus(data);
-    } catch (error) {
-      console.error("Error fetching verification status:", error);
+      setStatus(data);
+    } catch {
+      setLoadErr(true);
     }
-  };
+  }, []);
+  useEffect(() => { load(); }, [load]);
 
-  const handleFileChange = (type, e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    // Create preview
-    const previewUrl = URL.createObjectURL(file);
-    
-    if (type === "id") {
-      setGovernmentId(file);
-      setGovernmentIdPreview(previewUrl);
-    } else {
-      setSelfie(file);
-      setSelfiePreview(previewUrl);
-    }
-  };
-
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-
-    if (!governmentIdPreview || !selfiePreview) {
-      toast.error("Please upload both government ID and selfie");
-      return;
-    }
-
-    setLoading(true);
-
+    if (!idFile || !selfie) return toast.error("Please add both your government ID and a selfie");
+    setBusy(true);
     try {
-      // Upload both documents privately, then submit their URLs
-      const [governmentIdUrl, selfieUrl] = await Promise.all([
-        uploadImage(governmentId, "verification"),
+      const [government_id_url, selfie_url] = await Promise.all([
+        uploadImage(idFile, "verification"),
         uploadImage(selfie, "verification"),
       ]);
-      await axios.post(`${API}/verification/submit`, {
-        government_id_url: governmentIdUrl,
-        selfie_url: selfieUrl
-      });
-
-      toast.success("Verification submitted! Admin will review your documents.");
-      await refreshUser();
-      await fetchVerificationStatus();
-    } catch (error) {
-      toast.error(formatApiErrorDetail(error.response?.data?.detail));
+      await axios.post(`${API}/verification/submit`, { government_id_url, selfie_url });
+      toast.success("Submitted. An admin will review your documents.");
+      setIdFile(null);
+      setSelfie(null);
+      await Promise.all([refreshUser(), load()]);
+    } catch (err) {
+      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Upload failed");
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
-  const renderStatusContent = () => {
-    if (user?.verification_badge || user?.verification_status === "verified") {
-      return (
-        <div className="text-center py-12">
-          <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
-            <CheckCircle className="h-10 w-10 text-green-600" weight="fill" />
-          </div>
-          <h2 className="font-heading text-2xl font-bold mb-2">You're Verified!</h2>
-          <p className="text-muted-foreground max-w-md mx-auto">
-            Your identity has been verified. You now have the verification badge displayed on your profile and listings.
-          </p>
-          <div className="mt-6 inline-flex items-center gap-2 px-4 py-2 bg-secondary text-white">
-            <ShieldCheck className="h-5 w-5" weight="fill" />
-            Verified Seller
-          </div>
-        </div>
-      );
-    }
+  const vs = status?.verification_status || user?.verification_status;
+  const verified = vs === "verified" || status?.verification_badge || user?.verification_badge;
+  const pending = !verified && vs === "pending";
+  const rejected = !verified && !pending && status?.submission?.status === "rejected";
+  const submittedAt = status?.submission?.created_at;
 
-    if (user?.verification_status === "pending") {
-      return (
-        <div className="text-center py-12">
-          <div className="w-20 h-20 bg-yellow-100 rounded-full flex items-center justify-center mx-auto mb-6">
-            <Clock className="h-10 w-10 text-yellow-600" weight="fill" />
-          </div>
-          <h2 className="font-heading text-2xl font-bold mb-2">Verification Pending</h2>
-          <p className="text-muted-foreground max-w-md mx-auto">
-            Your verification documents are being reviewed by our team. This usually takes 1-2 business days.
-          </p>
-          <div className="mt-6 inline-flex items-center gap-2 px-4 py-2 bg-yellow-500 text-white">
-            <Clock className="h-5 w-5" />
-            Under Review
-          </div>
-        </div>
-      );
-    }
-
-    // Unverified - show form
-    return (
-      <form onSubmit={handleSubmit}>
-        {/* Info */}
-        <div className="bg-primary/10 border border-primary/20 p-4 mb-6 flex items-start gap-3">
-          <Info className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" />
-          <div className="text-sm">
-            <p className="font-medium">Why get verified?</p>
-            <p className="text-muted-foreground">
-              Verified sellers get a trust badge, increased visibility, and buyers feel more confident purchasing from you.
-            </p>
-          </div>
-        </div>
-
-        {/* Government ID */}
-        <div className="mb-6">
-          <label className="block text-sm font-medium mb-2">
-            Government-Issued ID
-          </label>
-          <p className="text-sm text-muted-foreground mb-3">
-            Upload a clear photo of your BC driver's license, BC Services Card, or passport.
-          </p>
-          
-          <div className="border-2 border-dashed border-border p-6">
-            {governmentIdPreview ? (
-              <div className="relative">
-                <img
-                  src={governmentIdPreview}
-                  alt="Government ID"
-                  className="max-h-48 mx-auto"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGovernmentId(null);
-                    setGovernmentIdPreview(null);
-                  }}
-                  className="absolute top-0 right-0 p-2 bg-destructive text-white"
-                >
-                  Remove
-                </button>
-              </div>
-            ) : (
-              <label className="flex flex-col items-center cursor-pointer">
-                <IdentificationCard className="h-12 w-12 text-muted-foreground mb-3" />
-                <span className="text-sm font-medium">Click to upload ID</span>
-                <span className="text-xs text-muted-foreground">PNG, JPG up to 5MB</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => handleFileChange("id", e)}
-                  className="hidden"
-                />
-              </label>
-            )}
-          </div>
-        </div>
-
-        {/* Selfie */}
-        <div className="mb-6">
-          <label className="block text-sm font-medium mb-2">
-            Selfie Photo
-          </label>
-          <p className="text-sm text-muted-foreground mb-3">
-            Take a clear selfie holding your ID next to your face. Make sure both are clearly visible.
-          </p>
-          
-          <div className="border-2 border-dashed border-border p-6">
-            {selfiePreview ? (
-              <div className="relative">
-                <img
-                  src={selfiePreview}
-                  alt="Selfie"
-                  className="max-h-48 mx-auto"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelfie(null);
-                    setSelfiePreview(null);
-                  }}
-                  className="absolute top-0 right-0 p-2 bg-destructive text-white"
-                >
-                  Remove
-                </button>
-              </div>
-            ) : (
-              <label className="flex flex-col items-center cursor-pointer">
-                <Camera className="h-12 w-12 text-muted-foreground mb-3" />
-                <span className="text-sm font-medium">Click to upload selfie</span>
-                <span className="text-xs text-muted-foreground">PNG, JPG up to 5MB</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => handleFileChange("selfie", e)}
-                  className="hidden"
-                />
-              </label>
-            )}
-          </div>
-        </div>
-
-        {/* Warning */}
-        <div className="bg-muted p-4 mb-6 flex items-start gap-3">
-          <Warning className="h-5 w-5 text-muted-foreground flex-shrink-0 mt-0.5" />
-          <div className="text-sm text-muted-foreground">
-            <p>Your documents are securely stored and only used for identity verification purposes. We never share your personal information.</p>
-          </div>
-        </div>
-
-        {/* Submit */}
-        <button
-          type="submit"
-          disabled={loading || !governmentIdPreview || !selfiePreview}
-          className="w-full py-4 bg-primary text-white font-bold hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-          data-testid="submit-verification"
-        >
-          {loading ? (
-            <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-          ) : (
-            <>
-              <Upload className="h-5 w-5" />
-              Submit for Verification
-            </>
-          )}
-        </button>
-      </form>
-    );
-  };
+  const steps = [["Upload documents", !verified && !pending], ["Admin review", pending], ["Verified", verified]];
 
   return (
-    <div className="min-h-screen flex flex-col bg-muted">
-      <Navbar />
+    <AppShell title="Verify your identity" subtitle="Verified seller">
+      <div className="max-w-[1000px]">
+        <p className="max-w-[620px] text-[17px] leading-relaxed text-ink-2">
+          Upload a government photo ID and a selfie. An admin checks them by hand, usually within one business day. It's optional: sellers who pass get an "ID checked" badge on their profile and listings.
+        </p>
 
-      <div className="flex-1 py-8">
-        <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Header */}
-          <div className="text-center mb-8">
-            <div className="w-16 h-16 bg-primary/10 flex items-center justify-center mx-auto mb-4">
-              <ShieldCheck className="h-8 w-8 text-primary" weight="fill" />
-            </div>
-            <h1 className="font-heading text-3xl font-bold" data-testid="verification-title">
-              Identity Verification
-            </h1>
-            <p className="text-muted-foreground mt-2">
-              Verify your identity to build trust with buyers
-            </p>
-          </div>
+        <ol className="mt-7 flex flex-wrap gap-2 text-sm">
+          {steps.map(([label, on], i) => (
+            <li key={label} className={`flex items-center gap-2 rounded-full py-2 pl-2 pr-3.5 ${on ? "bg-ink text-white" : "bg-wash text-ink-2"}`}>
+              <span className={`flex h-6 w-6 items-center justify-center rounded-full font-mono text-xs ${on ? "bg-red" : "bg-white"}`}>{i + 1}</span>
+              {label}
+            </li>
+          ))}
+        </ol>
 
-          {/* Content */}
-          <div className="bg-white border border-border p-6">
-            {renderStatusContent()}
+        {!status && !loadErr && <div className="mt-10"><Spinner /></div>}
+        {loadErr && (
+          <div role="alert" className="mt-8 rounded-2xl bg-bad-bg p-5 text-sm text-bad-fg">
+            Could not load your verification status.{" "}
+            <button type="button" onClick={load} className="font-semibold underline">Retry</button>
           </div>
+        )}
 
-          {/* Benefits */}
-          <div className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-white border border-border p-4 text-center">
-              <ShieldCheck className="h-8 w-8 text-primary mx-auto mb-2" />
-              <p className="font-medium text-sm">Trust Badge</p>
-              <p className="text-xs text-muted-foreground">Displayed on your profile</p>
-            </div>
-            <div className="bg-white border border-border p-4 text-center">
-              <User className="h-8 w-8 text-primary mx-auto mb-2" />
-              <p className="font-medium text-sm">Buyer Confidence</p>
-              <p className="text-xs text-muted-foreground">More likely to bid</p>
-            </div>
-            <div className="bg-white border border-border p-4 text-center">
-              <CheckCircle className="h-8 w-8 text-primary mx-auto mb-2" />
-              <p className="font-medium text-sm">Priority Support</p>
-              <p className="text-xs text-muted-foreground">Faster response times</p>
-            </div>
+        {status && verified && (
+          <div className="mt-8 flex items-start gap-3 rounded-2xl bg-ok-bg p-5 text-sm leading-relaxed text-ok-fg" data-testid="verify-verified">
+            <ShieldCheck className="mt-0.5 h-5 w-5 flex-none" aria-hidden="true" />
+            <div><strong className="mb-1 block text-[15px]">Verified</strong>Your badge now shows on all your listings and your profile.</div>
           </div>
-        </div>
+        )}
+
+        {status && pending && (
+          <div className="mt-8 rounded-2xl bg-warn-bg p-5 text-sm leading-relaxed text-warn-fg" data-testid="verify-pending">
+            <strong className="mb-1 block text-[15px]">In review</strong>
+            {submittedAt ? `Submitted ${formatDate(submittedAt)}. ` : ""}We'll email you when an admin has checked your documents.
+          </div>
+        )}
+
+        {status && !verified && !pending && (
+          <>
+            {rejected && (
+              <div role="alert" className="mt-8 rounded-2xl bg-bad-bg p-5 text-sm leading-relaxed text-bad-fg" data-testid="verify-rejected">
+                <strong className="mb-1 block text-[15px]">Not approved</strong>
+                We couldn't verify your last submission. Upload sharper photos where your face and ID are clearly visible, then resubmit.
+              </div>
+            )}
+            <form onSubmit={submit} className="mt-7">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                <Picker inputId="verify-id" title="Government photo ID" hint="BC driver's licence, BC Services Card or passport"
+                  Icon={IdCard} file={idFile} onPick={setIdFile} />
+                <Picker inputId="verify-selfie" title="Selfie holding your ID" hint="Face and ID both clearly visible, no filters"
+                  Icon={Camera} file={selfie} onPick={setSelfie} />
+              </div>
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+                <p className="max-w-[520px] text-[13px] leading-relaxed text-ink-3">
+                  Your documents are seen only by BidCa admins.
+                </p>
+                <button type="submit" disabled={busy || !idFile || !selfie} data-testid="verify-submit"
+                  className="inline-flex h-[50px] items-center justify-center rounded-full bg-red px-7 text-base font-semibold text-white hover:bg-red-text disabled:opacity-50">
+                  {busy ? "Uploading..." : rejected ? "Resubmit for review" : "Submit for review"}
+                </button>
+              </div>
+            </form>
+          </>
+        )}
       </div>
-
-      <Footer />
-    </div>
+    </AppShell>
   );
 }

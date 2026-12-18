@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from app.config import logger
 from app.pg import session_scope
 from app.models import Notification
+from app.notify_email import queue_notification_email
 
 # Socket.IO setup
 sio = socketio.AsyncServer(async_mode='asgi', cors_allowed_origins='*')
@@ -60,6 +61,8 @@ async def create_notification(user_id: str, type: str, message: str, listing_id:
             session.add(Notification(user_id=user_id, type=type, message=message, listing_id=listing_id))
     except Exception as e:  # e.g. FK miss for ids that are not in Postgres yet
         logger.error(f"create_notification failed: {e}")
-    
+    else:
+        queue_notification_email(user_id, type, message, listing_id)
+
     # Send real-time notification
     await send_user_notification(user_id, notification)

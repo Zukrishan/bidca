@@ -1,4 +1,5 @@
 """Admin seed (ported from the startup logic in app/main.py). Not wired in yet."""
+from datetime import datetime, timezone
 from sqlalchemy import select
 
 from app.config import logger, ADMIN_EMAIL, ADMIN_PASSWORD
@@ -20,6 +21,9 @@ async def seed_admin(session) -> None:
             verification_status="verified",
             verification_badge=True,
             seller_rating=5.0,
+            email_verified=True,
+            email_verified_at=datetime.now(timezone.utc),
+            onboarding_completed_at=datetime.now(timezone.utc),
         ))
         await session.commit()
         logger.info("Admin user seeded")

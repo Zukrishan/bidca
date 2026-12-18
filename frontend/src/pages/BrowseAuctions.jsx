@@ -1,569 +1,179 @@
-import React, { useState, useEffect } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { Link, useSearchParams, useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
-import { API, formatCAD } from "../App";
+import { toast } from "sonner";
+import { Bookmark, SlidersHorizontal, X, SearchX } from "lucide-react";
+import { API, useAuth, formatApiErrorDetail, formatCAD } from "../App";
 import Navbar from "../components/layout/Navbar";
 import Footer from "../components/layout/Footer";
-import {
-  MagnifyingGlass,
-  Funnel,
-  MapPin,
-  Gavel,
-  ShieldCheck,
-  Clock,
-  X,
-  CaretDown,
-  CaretRight,
-  Heart,
-  Tag,
-  Fire,
-  SortAscending
-} from "@phosphor-icons/react";
+import LotCard from "../components/bidca/LotCard";
+import EmptyState from "../components/bidca/EmptyState";
+import BrowseFilters, { CONDITIONS } from "../components/bidca/BrowseFilters";
+import { withId, GridSkeleton, InlineError } from "../components/bidca/HomeParts";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "../components/ui/sheet";
 
-// Countdown Timer
-function CountdownTimer({ endTime }) {
-  const [timeLeft, setTimeLeft] = useState(calculateTimeLeft());
-
-  function calculateTimeLeft() {
-    const difference = new Date(endTime) - new Date();
-    if (difference <= 0) return { ended: true };
-    return {
-      days: Math.floor(difference / (1000 * 60 * 60 * 24)),
-      hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
-      minutes: Math.floor((difference / 1000 / 60) % 60),
-      seconds: Math.floor((difference / 1000) % 60),
-      ended: false
-    };
-  }
-
-  useEffect(() => {
-    const timer = setInterval(() => setTimeLeft(calculateTimeLeft()), 1000);
-    return () => clearInterval(timer);
-  }, [endTime]);
-
-  if (timeLeft.ended) return <span className="text-muted-foreground text-xs">Ended</span>;
-
-  const isUrgent = timeLeft.days === 0 && timeLeft.hours < 1;
-
-  return (
-    <span className={`font-mono tabular-nums text-xs ${isUrgent ? 'text-primary font-bold animate-bid-pulse' : ''}`}>
-      {timeLeft.days > 0 && `${timeLeft.days}d `}
-      {String(timeLeft.hours).padStart(2, '0')}:
-      {String(timeLeft.minutes).padStart(2, '0')}:
-      {String(timeLeft.seconds).padStart(2, '0')}
-    </span>
-  );
-}
-
-// Auction Card
-function AuctionCard({ listing }) {
-  const isUrgent = listing.listing_type !== "fixed_price" && new Date(listing.end_time) - new Date() < 3600000;
-
-  return (
-    <Link
-      to={`/auctions/${listing._id}`}
-      className="group auction-card flex flex-col bg-white border border-border overflow-hidden hover:shadow-md transition-all"
-      data-testid={`listing-card-${listing._id}`}
-    >
-      {/* Image */}
-      <div className="relative aspect-square bg-muted overflow-hidden">
-        {listing.images?.[0] ? (
-          <img
-            src={listing.images[0]}
-            alt={listing.title}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <Gavel className="h-10 w-10 text-muted-foreground" />
-          </div>
-        )}
-        
-        {/* Type badge */}
-        <div className="absolute top-2 left-2 flex flex-col gap-1">
-          {listing.listing_type === "fixed_price" ? (
-            <span className="px-2 py-0.5 bg-green-600 text-white text-xs font-bold">BUY NOW</span>
-          ) : isUrgent ? (
-            <span className="px-2 py-0.5 bg-primary text-white text-xs font-bold flex items-center gap-1 live-badge">
-              <Fire className="h-3 w-3" weight="fill" /> ENDING SOON
-            </span>
-          ) : (
-            <span className="px-2 py-0.5 bg-secondary text-white text-xs font-bold">AUCTION</span>
-          )}
-          {listing.buy_it_now_price && listing.listing_type !== "fixed_price" && (
-            <span className="px-2 py-0.5 bg-blue-600 text-white text-xs font-bold">BIN</span>
-          )}
-        </div>
-
-        {listing.seller_verified && (
-          <div className="absolute top-2 right-2 p-1 bg-white/90 rounded-full">
-            <ShieldCheck className="h-4 w-4 text-primary" weight="fill" />
-          </div>
-        )}
-
-        {listing.watchers_count > 0 && (
-          <div className="absolute bottom-2 right-2 flex items-center gap-1 px-2 py-0.5 bg-black/70 text-white text-xs">
-            <Heart className="h-3 w-3" /> {listing.watchers_count}
-          </div>
-        )}
-      </div>
-
-      {/* Content */}
-      <div className="flex-1 p-3 flex flex-col">
-        <p className="text-xs text-muted-foreground mb-1">{listing.category}</p>
-        <h3 className="font-medium text-sm mb-2 line-clamp-2 group-hover:text-primary transition-colors flex-1">
-          {listing.title}
-        </h3>
-        
-        <div className="flex items-center gap-1 text-xs text-muted-foreground mb-2">
-          <MapPin className="h-3 w-3" />
-          <span>{listing.city}</span>
-          <span>•</span>
-          <span className="capitalize">{listing.condition?.replace('_', ' ')}</span>
-        </div>
-
-        <div className="flex items-center justify-between pt-2 border-t border-border">
-          <div>
-            <p className="text-xs text-muted-foreground">
-              {listing.listing_type === "fixed_price" ? "Price" : `${listing.bid_count || 0} bids`}
-            </p>
-            <p className="font-bold bid-amount">
-              {formatCAD(listing.listing_type === "fixed_price" ? listing.buy_it_now_price : listing.current_bid)}
-            </p>
-          </div>
-          {listing.listing_type !== "fixed_price" && (
-            <div className="text-right">
-              <p className="text-xs text-muted-foreground">Time left</p>
-              <CountdownTimer endTime={listing.end_time} />
-            </div>
-          )}
-        </div>
-
-        {listing.reserve_price && !listing.reserve_met && (
-          <p className="text-xs text-yellow-600 mt-1">Reserve not met</p>
-        )}
-      </div>
-    </Link>
-  );
-}
+const SORTS = [["ending_soonest", "Ending soonest"], ["newly_listed", "Newly listed"], ["lowest_price", "Price: low to high"], ["highest_price", "Price: high to low"], ["most_bids", "Most bids"]];
+const FILTER_KEYS = ["q", "category", "city", "min_price", "max_price", "listing_type", "condition"];
+const LIMIT = 24;
 
 export default function BrowseAuctions() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [listings, setListings] = useState([]);
-  const [categories, setCategories] = useState({});
-  const [cities, setCities] = useState([]);
+  const [params, setParams] = useSearchParams();
+  const { isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [data, setData] = useState({ listings: [], total: 0, pages: 1 });
   const [loading, setLoading] = useState(true);
-  const [totalPages, setTotalPages] = useState(1);
-  const [total, setTotal] = useState(0);
-  const [showFilters, setShowFilters] = useState(false);
-  const [expandedCats, setExpandedCats] = useState({});
-
-  const [filters, setFilters] = useState({
-    q: searchParams.get("q") || "",
-    category: searchParams.get("category") || "",
-    subcategory: searchParams.get("subcategory") || "",
-    city: searchParams.get("city") || "",
-    condition: searchParams.get("condition") || "",
-    listing_type: searchParams.get("type") || "",
-    min_price: searchParams.get("min_price") || "",
-    max_price: searchParams.get("max_price") || "",
-    free_shipping: searchParams.get("free_shipping") === "true",
-    sort: searchParams.get("sort") || "ending_soonest",
-    page: parseInt(searchParams.get("page")) || 1
-  });
+  const [error, setError] = useState(false);
+  const [categories, setCategories] = useState([]);
+  const [cities, setCities] = useState([]);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    fetchCategories();
-    fetchCities();
+    axios.get(`${API}/categories`).then((r) => setCategories(Object.keys(r.data.categories || {}))).catch(() => {});
+    axios.get(`${API}/cities`).then((r) => setCities(r.data.cities || [])).catch(() => {});
   }, []);
 
-  useEffect(() => {
-    fetchListings();
-  }, [filters]);
+  const page = Math.max(1, parseInt(params.get("page") || "1", 10) || 1);
+  const sort = params.get("sort") || "ending_soonest";
+  const query = params.toString();
 
-  const fetchCategories = async () => {
+  const load = useCallback(() => {
+    setLoading(true); setError(false);
+    const q = new URLSearchParams(query);
+    q.set("limit", String(LIMIT));
+    axios.get(`${API}/listings?${q.toString()}`)
+      .then((r) => setData(r.data))
+      .catch(() => setError(true))
+      .finally(() => setLoading(false));
+  }, [query]);
+  useEffect(() => { load(); }, [load]);
+
+  const setMany = useCallback((obj) => {
+    setParams((prev) => {
+      const n = new URLSearchParams(prev);
+      Object.entries(obj).forEach(([k, v]) => { if (v) n.set(k, v); else n.delete(k); });
+      if (!("page" in obj)) n.delete("page");
+      return n;
+    }, { replace: false });
+  }, [setParams]);
+  const setParam = useCallback((k, v) => setMany({ [k]: v }), [setMany]);
+
+  const chips = useMemo(() => {
+    const c = [];
+    const g = (k) => params.get(k);
+    if (g("q")) c.push(["q", `"${g("q")}"`]);
+    if (g("category")) c.push(["category", g("category")]);
+    if (g("city")) c.push(["city", g("city")]);
+    if (g("condition")) c.push(["condition", CONDITIONS.find((x) => x[0] === g("condition"))?.[1] || g("condition")]);
+    if (g("listing_type")) c.push(["listing_type", g("listing_type") === "auction" ? "Auction" : g("listing_type") === "fixed_price" ? "Buy It Now" : g("listing_type")]);
+    if (g("min_price") || g("max_price")) c.push(["price", `${g("min_price") ? formatCAD(g("min_price")) : "Any"} - ${g("max_price") ? formatCAD(g("max_price")) : "Any"}`]);
+    return c;
+  }, [params]);
+  const removeChip = (k) => setMany(k === "price" ? { min_price: "", max_price: "" } : { [k]: "" });
+  const clearAll = () => setParams((prev) => { const n = new URLSearchParams(); if (prev.get("sort")) n.set("sort", prev.get("sort")); return n; });
+  const activeCount = FILTER_KEYS.filter((k) => k !== "q" && params.get(k)).length;
+
+  const saveSearch = async () => {
+    if (!isAuthenticated) { navigate("/login", { state: { from: location } }); return; }
+    const name = [params.get("q"), params.get("category")].filter(Boolean).join(" in ") || "All auctions";
+    setSaving(true);
     try {
-      const { data } = await axios.get(`${API}/categories`);
-      setCategories(data.categories || {});
-    } catch (error) {
-      console.error("Error:", error);
-    }
+      await axios.post(`${API}/saved-searches`, {
+        name, query: params.get("q") || "", category: params.get("category") || null,
+        min_price: params.get("min_price") ? Number(params.get("min_price")) : null,
+        max_price: params.get("max_price") ? Number(params.get("max_price")) : null,
+      });
+      toast.success("Search saved. We will notify you about new matches.");
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail) || "Could not save this search");
+    } finally { setSaving(false); }
   };
 
-  const fetchCities = async () => {
-    try {
-      const { data } = await axios.get(`${API}/cities`);
-      setCities(data.cities || []);
-    } catch (error) {
-      console.error("Error:", error);
-    }
-  };
+  const goPage = (p) => { setMany({ page: p > 1 ? String(p) : "" }); window.scrollTo({ top: 0 }); };
+  const pageNums = useMemo(() => {
+    const total = data.pages || 1; const out = [];
+    for (let i = 1; i <= total; i++) if (i === 1 || i === total || Math.abs(i - page) <= 1) out.push(i);
+    return out.reduce((a, n, i) => { if (i && n - out[i - 1] > 1) a.push("gap" + n); a.push(n); return a; }, []);
+  }, [data.pages, page]);
 
-  const fetchListings = async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (filters.q) params.append("q", filters.q);
-      if (filters.category) params.append("category", filters.category);
-      if (filters.subcategory) params.append("subcategory", filters.subcategory);
-      if (filters.city) params.append("city", filters.city);
-      if (filters.condition) params.append("condition", filters.condition);
-      if (filters.listing_type) params.append("listing_type", filters.listing_type);
-      if (filters.min_price) params.append("min_price", filters.min_price);
-      if (filters.max_price) params.append("max_price", filters.max_price);
-      if (filters.free_shipping) params.append("free_shipping", "true");
-      params.append("sort", filters.sort);
-      params.append("page", filters.page);
-      params.append("status", "active");
-
-      const { data } = await axios.get(`${API}/listings?${params}`);
-      setListings(data.listings || []);
-      setTotalPages(data.pages || 1);
-      setTotal(data.total || 0);
-    } catch (error) {
-      console.error("Error:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const updateFilter = (key, value) => {
-    const newFilters = { ...filters, [key]: value, page: 1 };
-    setFilters(newFilters);
-    
-    const params = new URLSearchParams();
-    Object.entries(newFilters).forEach(([k, v]) => {
-      if (v && v !== false) params.set(k, v);
-    });
-    setSearchParams(params);
-  };
-
-  const clearFilters = () => {
-    const newFilters = {
-      q: "", category: "", subcategory: "", city: "", condition: "",
-      listing_type: "", min_price: "", max_price: "", free_shipping: false,
-      sort: "ending_soonest", page: 1
-    };
-    setFilters(newFilters);
-    setSearchParams({});
-  };
-
-  const hasActiveFilters = filters.category || filters.city || filters.condition || 
-    filters.listing_type || filters.min_price || filters.max_price || filters.free_shipping;
-
-  const sortOptions = [
-    { value: "ending_soonest", label: "Ending Soonest" },
-    { value: "newly_listed", label: "Newly Listed" },
-    { value: "lowest_price", label: "Lowest Price" },
-    { value: "highest_price", label: "Highest Price" },
-    { value: "most_bids", label: "Most Bids" }
-  ];
-
-  const conditions = [
-    { value: "new", label: "New" },
-    { value: "like_new", label: "Like New" },
-    { value: "good", label: "Good" },
-    { value: "fair", label: "Fair" },
-    { value: "poor", label: "Poor" }
-  ];
+  const title = params.get("q") ? `Results for "${params.get("q")}"` : params.get("category") || "All auctions";
+  const filters = <BrowseFilters params={params} setParam={setParam} setMany={setMany} categories={categories} cities={cities} />;
 
   return (
-    <div className="min-h-screen flex flex-col bg-muted">
+    <div className="min-h-screen bg-white text-ink" data-testid="browse-page">
       <Navbar />
-
-      <div className="flex-1">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          {/* Search Bar */}
-          <div className="bg-white border border-border p-4 mb-4">
-            <div className="flex gap-2">
-              <div className="flex-1 relative">
-                <MagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                <input
-                  type="text"
-                  placeholder="Search auctions..."
-                  value={filters.q}
-                  onChange={(e) => updateFilter("q", e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-input bg-background outline-none focus:border-primary"
-                  data-testid="search-input"
-                />
-              </div>
-              <button
-                onClick={() => setShowFilters(!showFilters)}
-                className={`px-4 py-2 border flex items-center gap-2 ${showFilters ? 'bg-primary text-white border-primary' : 'border-input hover:border-primary'}`}
-              >
-                <Funnel className="h-5 w-5" />
-                <span className="hidden sm:inline">Filters</span>
-                {hasActiveFilters && <span className="w-2 h-2 bg-primary rounded-full" />}
-              </button>
+      <main>
+        <div className="mx-auto max-w-[1280px] px-5 pt-6 sm:px-8 sm:pt-9">
+          <div className="text-[13px] text-ink-3"><Link to="/" className="text-ink-3 hover:text-red">Home</Link> / {params.get("category") ? <Link to="/auctions" className="text-ink-3 hover:text-red">All auctions</Link> : "All auctions"}</div>
+          <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h1 className="m-0 font-display text-[32px] font-extrabold tracking-[-0.03em] sm:text-[44px]">{title}</h1>
+              <p className="mb-0 mt-2 text-ink-2">{loading ? "Loading lots" : `${data.total} live ${data.total === 1 ? "lot" : "lots"} from BC sellers`}</p>
             </div>
-
-            {/* Sort */}
-            <div className="flex items-center justify-between mt-3 pt-3 border-t border-border">
-              <p className="text-sm text-muted-foreground">
-                {total.toLocaleString()} results
-                {filters.q && <span> for "{filters.q}"</span>}
-              </p>
-              <div className="flex items-center gap-2">
-                <SortAscending className="h-4 w-4 text-muted-foreground" />
-                <select
-                  value={filters.sort}
-                  onChange={(e) => updateFilter("sort", e.target.value)}
-                  className="text-sm border border-input py-1 px-2 bg-white outline-none focus:border-primary"
-                  data-testid="sort-select"
-                >
-                  {sortOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button type="button" onClick={() => setSheetOpen(true)} className="relative flex h-11 items-center gap-2 rounded-full border border-line-strong bg-white px-[18px] text-sm font-semibold lg:hidden">
+                <SlidersHorizontal size={16} aria-hidden="true" />Filters
+                {activeCount > 0 && <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red px-1 text-[11px] font-bold text-white">{activeCount}</span>}
+              </button>
+              <button type="button" onClick={saveSearch} disabled={saving} className="flex h-11 items-center gap-2 rounded-full border border-line-strong bg-white px-[18px] text-sm font-semibold hover:bg-wash disabled:opacity-60">
+                <Bookmark size={16} aria-hidden="true" />Save this search
+              </button>
+              <label className="flex items-center gap-2 text-sm text-ink-2">Sort
+                <select value={sort} onChange={(e) => setParam("sort", e.target.value === "ending_soonest" ? "" : e.target.value)} className="h-11 rounded-full border border-line-strong bg-white px-3.5 text-sm font-semibold text-ink">
+                  {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
-              </div>
+              </label>
             </div>
           </div>
+          {chips.length > 0 && (
+            <div className="mt-5 flex flex-wrap gap-2" aria-label="Active filters">
+              {chips.map(([k, label]) => (
+                <button key={k} type="button" onClick={() => removeChip(k)} aria-label={`Remove filter ${label}`} className="flex items-center gap-2 rounded-full bg-ink px-3 py-2 text-[13px] text-white">
+                  {label}<X size={13} className="text-[#aaa]" aria-hidden="true" />
+                </button>
+              ))}
+              <button type="button" onClick={clearAll} className="px-3 py-2 text-[13px] underline">Clear all</button>
+            </div>
+          )}
+        </div>
 
-          <div className="flex gap-6">
-            {/* Filters Sidebar */}
-            <aside className={`w-64 flex-shrink-0 ${showFilters ? 'block' : 'hidden lg:block'}`}>
-              <div className="bg-white border border-border p-4 sticky top-20">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-bold">Filters</h3>
-                  {hasActiveFilters && (
-                    <button onClick={clearFilters} className="text-xs text-primary hover:underline">
-                      Clear all
-                    </button>
-                  )}
-                </div>
-
-                {/* Categories */}
-                <div className="mb-4 pb-4 border-b border-border">
-                  <h4 className="font-medium text-sm mb-2">Category</h4>
-                  <div className="space-y-1 max-h-48 overflow-y-auto">
-                    {Object.entries(categories).map(([cat, subcats]) => (
-                      <div key={cat}>
-                        <button
-                          onClick={() => {
-                            setExpandedCats({ ...expandedCats, [cat]: !expandedCats[cat] });
-                            if (filters.category !== cat) updateFilter("category", cat);
-                          }}
-                          className={`w-full flex items-center justify-between py-1 text-sm text-left hover:text-primary ${filters.category === cat ? 'text-primary font-medium' : ''}`}
-                        >
-                          <span className="truncate">{cat}</span>
-                          {expandedCats[cat] ? <CaretDown className="h-3 w-3" /> : <CaretRight className="h-3 w-3" />}
-                        </button>
-                        {expandedCats[cat] && (
-                          <div className="pl-3 space-y-1">
-                            {subcats.map((sub) => (
-                              <button
-                                key={sub}
-                                onClick={() => {
-                                  updateFilter("category", cat);
-                                  updateFilter("subcategory", sub);
-                                }}
-                                className={`block text-xs py-0.5 hover:text-primary ${filters.subcategory === sub ? 'text-primary font-medium' : 'text-muted-foreground'}`}
-                              >
-                                {sub}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Listing Type */}
-                <div className="mb-4 pb-4 border-b border-border">
-                  <h4 className="font-medium text-sm mb-2">Listing Type</h4>
-                  <div className="space-y-2">
-                    {[
-                      { value: "", label: "All" },
-                      { value: "auction", label: "Auction" },
-                      { value: "auction_bin", label: "Auction + BIN" },
-                      { value: "fixed_price", label: "Buy Now Only" }
-                    ].map((opt) => (
-                      <label key={opt.value} className="flex items-center gap-2 text-sm cursor-pointer">
-                        <input
-                          type="radio"
-                          name="listing_type"
-                          checked={filters.listing_type === opt.value}
-                          onChange={() => updateFilter("listing_type", opt.value)}
-                          className="accent-primary"
-                        />
-                        {opt.label}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Price Range */}
-                <div className="mb-4 pb-4 border-b border-border">
-                  <h4 className="font-medium text-sm mb-2">Price Range (CAD)</h4>
-                  <div className="flex gap-2">
-                    <input
-                      type="number"
-                      placeholder="Min"
-                      value={filters.min_price}
-                      onChange={(e) => updateFilter("min_price", e.target.value)}
-                      className="w-1/2 px-2 py-1 text-sm border border-input outline-none focus:border-primary"
-                    />
-                    <input
-                      type="number"
-                      placeholder="Max"
-                      value={filters.max_price}
-                      onChange={(e) => updateFilter("max_price", e.target.value)}
-                      className="w-1/2 px-2 py-1 text-sm border border-input outline-none focus:border-primary"
-                    />
-                  </div>
-                </div>
-
-                {/* Condition */}
-                <div className="mb-4 pb-4 border-b border-border">
-                  <h4 className="font-medium text-sm mb-2">Condition</h4>
-                  <div className="space-y-2">
-                    {conditions.map((c) => (
-                      <label key={c.value} className="flex items-center gap-2 text-sm cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={filters.condition === c.value}
-                          onChange={() => updateFilter("condition", filters.condition === c.value ? "" : c.value)}
-                          className="accent-primary"
-                        />
-                        {c.label}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Location */}
-                <div className="mb-4 pb-4 border-b border-border">
-                  <h4 className="font-medium text-sm mb-2">Location</h4>
-                  <select
-                    value={filters.city}
-                    onChange={(e) => updateFilter("city", e.target.value)}
-                    className="w-full text-sm border border-input py-1 px-2 bg-white outline-none focus:border-primary"
-                  >
-                    <option value="">All Cities</option>
-                    {cities.map((city) => (
-                      <option key={city} value={city}>{city}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Free Shipping */}
-                <div>
-                  <label className="flex items-center gap-2 text-sm cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={filters.free_shipping}
-                      onChange={(e) => updateFilter("free_shipping", e.target.checked)}
-                      className="accent-primary"
-                    />
-                    Free Shipping Only
-                  </label>
-                </div>
+        <div className="mx-auto flex max-w-[1280px] items-start gap-10 px-5 pb-[72px] pt-7 sm:px-8">
+          <aside className="hidden w-[260px] shrink-0 lg:block" aria-label="Filters">{filters}</aside>
+          <div className="min-w-0 flex-1">
+            {error ? <InlineError message="Could not load listings." onRetry={load} /> : loading ? <GridSkeleton count={9} /> : data.listings.length === 0 ? (
+              <EmptyState icon={SearchX} title="No lots match these filters" description="Try removing a filter or searching for something else."
+                action={chips.length > 0 ? <button type="button" onClick={clearAll} className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-white">Clear all filters</button> : null} />
+            ) : (
+              <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-[repeat(auto-fill,minmax(230px,1fr))] sm:gap-x-6 sm:gap-y-9">
+                {data.listings.map((l) => <LotCard key={l._id} listing={withId(l)} />)}
               </div>
-            </aside>
-
-            {/* Results */}
-            <main className="flex-1 min-w-0">
-              {/* Active filters */}
-              {hasActiveFilters && (
-                <div className="flex flex-wrap gap-2 mb-4">
-                  {filters.category && (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-white border border-border text-sm">
-                      {filters.category}
-                      <button onClick={() => { updateFilter("category", ""); updateFilter("subcategory", ""); }}>
-                        <X className="h-3 w-3" />
-                      </button>
-                    </span>
-                  )}
-                  {filters.subcategory && (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-white border border-border text-sm">
-                      {filters.subcategory}
-                      <button onClick={() => updateFilter("subcategory", "")}>
-                        <X className="h-3 w-3" />
-                      </button>
-                    </span>
-                  )}
-                  {filters.condition && (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-white border border-border text-sm capitalize">
-                      {filters.condition.replace('_', ' ')}
-                      <button onClick={() => updateFilter("condition", "")}>
-                        <X className="h-3 w-3" />
-                      </button>
-                    </span>
-                  )}
-                  {filters.city && (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-white border border-border text-sm">
-                      {filters.city}
-                      <button onClick={() => updateFilter("city", "")}>
-                        <X className="h-3 w-3" />
-                      </button>
-                    </span>
-                  )}
-                  {(filters.min_price || filters.max_price) && (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-white border border-border text-sm">
-                      {filters.min_price && `$${filters.min_price}`}
-                      {filters.min_price && filters.max_price && " - "}
-                      {filters.max_price && `$${filters.max_price}`}
-                      <button onClick={() => { updateFilter("min_price", ""); updateFilter("max_price", ""); }}>
-                        <X className="h-3 w-3" />
-                      </button>
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {loading ? (
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                  {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-                    <div key={i} className="bg-white animate-pulse aspect-[3/4]" />
-                  ))}
-                </div>
-              ) : listings.length === 0 ? (
-                <div className="text-center py-16 bg-white border border-border">
-                  <Gavel className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
-                  <h2 className="font-heading text-xl font-bold mb-2">No auctions found</h2>
-                  <p className="text-muted-foreground mb-4">Try adjusting your filters</p>
-                  {hasActiveFilters && (
-                    <button onClick={clearFilters} className="px-4 py-2 bg-primary text-white font-medium">
-                      Clear Filters
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <>
-                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                    {listings.map((listing) => (
-                      <AuctionCard key={listing._id} listing={listing} />
-                    ))}
-                  </div>
-
-                  {/* Pagination */}
-                  {totalPages > 1 && (
-                    <div className="flex justify-center gap-2 mt-8">
-                      {Array.from({ length: Math.min(totalPages, 10) }, (_, i) => i + 1).map((page) => (
-                        <button
-                          key={page}
-                          onClick={() => updateFilter("page", page)}
-                          className={`w-10 h-10 font-medium transition-colors ${
-                            filters.page === page
-                              ? "bg-primary text-white"
-                              : "bg-white border border-border hover:border-primary"
-                          }`}
-                        >
-                          {page}
-                        </button>
-                      ))}
-                      {totalPages > 10 && <span className="px-2 py-2">...</span>}
-                    </div>
-                  )}
-                </>
-              )}
-            </main>
+            )}
+            {!loading && !error && data.pages > 1 && (
+              <nav aria-label="Pagination" className="mt-12 flex flex-wrap items-center justify-center gap-1.5 font-mono text-sm">
+                {page > 1 && <button type="button" onClick={() => goPage(page - 1)} className="h-10 rounded-full border border-line-strong px-3.5 font-sans">← Prev</button>}
+                {pageNums.map((n) => typeof n === "string" ? <span key={n} className="px-1 text-ink-3">…</span> : (
+                  <button key={n} type="button" onClick={() => goPage(n)} aria-current={n === page ? "page" : undefined}
+                    className={`h-10 w-10 rounded-full ${n === page ? "bg-ink text-white" : "hover:bg-wash"}`}>{n}</button>
+                ))}
+                {page < data.pages && <button type="button" onClick={() => goPage(page + 1)} className="h-10 rounded-full border border-line-strong px-3.5 font-sans">Next →</button>}
+              </nav>
+            )}
           </div>
         </div>
-      </div>
-
+      </main>
       <Footer />
+
+      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+        <SheetContent side="left" className="w-[320px] max-w-[88vw] overflow-y-auto bg-white">
+          <SheetHeader className="mb-6 text-left">
+            <SheetTitle className="font-display text-xl font-bold">Filters</SheetTitle>
+            <SheetDescription className="sr-only">Narrow the auction list</SheetDescription>
+          </SheetHeader>
+          {filters}
+          <button type="button" onClick={() => setSheetOpen(false)} className="mt-8 w-full rounded-full bg-ink py-3 text-base font-semibold text-white">Show {data.total} {data.total === 1 ? "lot" : "lots"}</button>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
