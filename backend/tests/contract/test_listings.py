@@ -7,7 +7,7 @@ from conftest import (active_listing, approve, create_listing, get_listing, is_i
 
 LISTING_KEYS = ["_id", "title", "category", "subcategory", "description", "city", "province", "images",
                 "condition", "listing_type", "starting_bid", "current_bid", "reserve_price", "reserve_met",
-                "buy_it_now_price", "accepts_best_offer", "shipping_cost", "shipping_from", "duration_days",
+                "buy_it_now_price", "accepts_best_offer", "exchange_methods", "attributes", "duration_days",
                 "start_time", "end_time", "seller_id", "seller_name", "seller_city", "seller_verified",
                 "seller_rating", "seller_total_ratings", "seller_positive_pct", "bid_count", "bid_increment",
                 "highest_bidder_id", "highest_bidder_name", "highest_bidder_max_bid", "status", "winner_id",
@@ -30,7 +30,7 @@ def assert_listing_shape(d):
 def test_create_listing_shape(seller):
     r = seller.post("/api/listings", json=listing_body(
         starting_bid=20, reserve_price=50, buy_it_now_price=200, accepts_best_offer=True,
-        images=["/uploads/listings/x.png"], condition="like_new", duration_days=3, shipping_cost=0))
+        images=["/uploads/listings/x.png"], condition="like_new", duration_days=3))
     assert r.status_code == 201
     d = r.json()
     assert_listing_shape(d)
@@ -48,10 +48,11 @@ def test_create_listing_shape(seller):
 
 def test_create_listing_defaults_and_reserve_met_without_reserve(seller):
     d = seller.post("/api/listings", json={
-        "title": "t", "category": "Other", "description": "d", "city": "Victoria", "starting_bid": 1}).json()
+        "title": "t", "category": "Other", "description": "d", "city": "Victoria", "starting_bid": 1,
+        "exchange_methods": ["cash_pickup"]}).json()
     assert d["province"] == "British Columbia" and d["duration_days"] == 7
     assert d["condition"] == "good" and d["listing_type"] == "auction"
-    assert d["reserve_met"] is True and d["images"] == [] and d["shipping_cost"] == 0
+    assert d["reserve_met"] is True and d["images"] == []
     assert d["accepts_best_offer"] is False and d["subcategory"] is None
 
 
@@ -153,11 +154,11 @@ def test_browse_shape(anon):
 def test_browse_filters_and_sorts(seller, admin):
     tok = uuid.uuid4().hex[:10]
     a = active_listing(seller, admin, title=f"Alpha {tok}", category="Fashion", subcategory="Shoes",
-                       starting_bid=10, condition="new", city="Victoria", shipping_cost=0)
+                       starting_bid=10, condition="new", city="Victoria")
     b = active_listing(seller, admin, title=f"Beta {tok}", category="Fashion", subcategory="Bags",
-                       starting_bid=60, condition="fair", city="Vancouver", shipping_cost=9,
+                       starting_bid=60, condition="fair", city="Vancouver",
                        listing_type="fixed_price", description=f"desc-{tok}-unique")
-    c = active_listing(seller, admin, title=f"Gamma {tok}", category="Toys & Games", starting_bid=30)
+    c = active_listing(seller, admin, title=f"Gamma {tok}", category="Toys & Games", subcategory="LEGO", starting_bid=30)
     anon = new_client()
 
     def ids(**p):
@@ -175,7 +176,6 @@ def test_browse_filters_and_sorts(seller, admin):
     assert set(ids(province="British Columbia")) == {a["_id"], b["_id"], c["_id"]}
     assert ids(province="Alberta") == []
     assert ids(listing_type="fixed_price") == [b["_id"]]
-    assert ids(free_shipping="true", category="Fashion") == [a["_id"]]
     assert set(ids(min_price=30)) == {b["_id"], c["_id"]}
     assert set(ids(max_price=30)) == {a["_id"], c["_id"]}
     assert ids(min_price=20, max_price=40) == [c["_id"]]

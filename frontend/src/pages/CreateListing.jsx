@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import axios from "axios";
 import { toast } from "sonner";
-import { Lock, ShieldAlert, Plus, X, ImageOff } from "lucide-react";
+import { Lock, ShieldAlert, Plus, X, ImageOff, ChevronLeft, ChevronRight, AlertTriangle } from "lucide-react";
 import { useAuth, API, formatApiErrorDetail, formatCAD, uploadImage } from "../App";
 import Navbar from "../components/layout/Navbar";
 import Footer from "../components/layout/Footer";
@@ -10,12 +10,17 @@ import Field from "../components/bidca/Field";
 import Spinner from "../components/bidca/Spinner";
 import EmptyState from "../components/bidca/EmptyState";
 import Countdown from "../components/bidca/Countdown";
+import { EXCHANGE_OPTIONS } from "../components/bidca/ExchangeMethods";
 
 import usePageTitle from "../hooks/usePageTitle";
 const CONDITIONS = [
   ["new", "New"], ["like_new", "Like new"], ["good", "Good"], ["fair", "Fair"], ["poor", "Poor"],
 ];
 const DURATIONS = [1, 3, 5, 7, 10];
+const TITLE_MAX = 120;
+const DESC_MAX = 5000;
+const DESC_MIN_HINT = 30;
+const MAX_PHOTOS = 10;
 const FORMATS = [
   ["auction", "Auction", "Highest bid wins"],
   ["auction_bin", "Auction + Buy It Now", "Or sell instantly"],
@@ -55,11 +60,20 @@ export default function CreateListing({ mode = "create" }) {
   const [errors, setErrors] = useState({});
   const [listing, setListing] = useState(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [fieldDefs, setFieldDefs] = useState({});
+  const [attrs, setAttrs] = useState({});
+  const [exchange, setExchange] = useState([]);
+  const [quota, setQuota] = useState(null);
+  const [dup, setDup] = useState(null);
+  const [dragFrom, setDragFrom] = useState(null);
+  const [dragOver, setDragOver] = useState(null);
+  const [announce, setAnnounce] = useState("");
+  const prefilled = useRef(false);
 
   const [f, setF] = useState({
-    title: "", category: "", subcategory: "", description: "", condition: "good",
+    title: "", category: "", subcategory: "", description: "", condition: "",
     city: "", listing_type: "auction", starting_bid: "", reserve_price: "", buy_it_now_price: "",
-    duration_days: 7, shipping_cost: "0", shipping_from: "British Columbia", accepts_best_offer: false,
+    duration_days: 7, accepts_best_offer: false,
   });
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
   const setVal = (k, v) => setF((p) => ({ ...p, [k]: v }));
@@ -67,15 +81,30 @@ export default function CreateListing({ mode = "create" }) {
   const verified = user?.verification_badge || user?.verification_status === "verified";
   const bids = listing?.bid_count || 0;
   const locked = isEdit && bids > 0;
+  const isDraft = isEdit && listing?.status === "draft";
+  const isNew = !isEdit || isDraft; // goes through submission (limit, duplicate check)
 
   useEffect(() => {
     axios.get(`${API}/categories`).then((r) => setCategories(r.data.categories || {})).catch(() => {});
+    axios.get(`${API}/categories/fields`).then((r) => setFieldDefs(r.data.fields || {})).catch(() => {});
     axios.get(`${API}/cities`).then((r) => setCities(r.data.cities || [])).catch(() => {});
   }, []);
+
+  const loadQuota = useCallback(() => {
+    if (!user) return;
+    axios.get(`${API}/listings/me/quota`).then((r) => setQuota(r.data)).catch(() => {});
+  }, [user]);
+  useEffect(() => { loadQuota(); }, [loadQuota]);
 
   useEffect(() => {
     if (!isEdit) {
       if (user?.city) setF((p) => (p.city ? p : { ...p, city: user.city }));
+      // Start from the seller's preferred exchange methods, once
+      if (user && !prefilled.current) {
+        prefilled.current = true;
+        const pref = (user.preferred_exchange || []).filter((m) => EXCHANGE_OPTIONS.some((o) => o.value === m));
+        if (pref.length) setExchange(pref);
+      }
       return;
     }
     if (authLoading) return;
@@ -86,18 +115,21 @@ export default function CreateListing({ mode = "create" }) {
         if (!alive) return;
         if (!user || (data.seller_id !== user._id && user.role !== "admin")) {
           setLoadError("Only the seller can edit this listing.");
-        } else if (!["pending", "active", "rejected"].includes(data.status)) {
+        } else if (!["draft", "pending", "active", "rejected"].includes(data.status)) {
           setLoadError("This listing can no longer be edited.");
         } else {
           setListing(data);
           setImages(data.images || []);
+          setExchange(data.exchange_methods || []);
+          setAttrs(data.attributes || {});
+          const draft = data.status === "draft";
           setF({
             title: data.title || "", category: data.category || "", subcategory: data.subcategory || "",
             description: data.description || "", condition: data.condition || "good", city: data.city || "",
             listing_type: data.listing_type || "auction",
-            starting_bid: data.starting_bid ?? "", reserve_price: data.reserve_price ?? "",
+            starting_bid: (draft && !Number(data.starting_bid) ? "" : data.starting_bid) ?? "",
+            reserve_price: data.reserve_price ?? "",
             buy_it_now_price: data.buy_it_now_price ?? "", duration_days: data.duration_days || 7,
-            shipping_cost: String(data.shipping_cost ?? 0), shipping_from: data.shipping_from || "British Columbia",
             accepts_best_offer: !!data.accepts_best_offer,
           });
         }
@@ -114,7 +146,7 @@ export default function CreateListing({ mode = "create" }) {
     const files = Array.from(e.target.files || []);
     e.target.value = "";
     if (!files.length) return;
-    if (images.length + files.length > 10) { toast.error("Maximum 10 images allowed"); return; }
+    if (images.length + files.length > MAX_PHOTOS) { toast.error(`You can add up to ${MAX_PHOTOS} photos`); return; }
     setUploading(true);
     try {
       const done = [];
@@ -122,17 +154,63 @@ export default function CreateListing({ mode = "create" }) {
         try { done.push(await uploadImage(file, "listing")); }
         catch (err) { toast.error(`${file.name}: ${formatApiErrorDetail(err.response?.data?.detail) || "upload failed"}`); }
       }
-      if (done.length) setImages((p) => [...p, ...done]);
+      if (done.length) setImages((p) => [...p, ...done.filter((u) => !p.includes(u))]);
     } finally { setUploading(false); }
   };
+
+  const moveImage = (from, to) => {
+    if (from === to || to < 0 || to >= images.length) return;
+    setImages((p) => {
+      const n = [...p];
+      const [m] = n.splice(from, 1);
+      n.splice(to, 0, m);
+      return n;
+    });
+    setAnnounce(`Photo moved to position ${to + 1}${to === 0 ? ". It is now the cover photo" : ""}`);
+  };
+  const endDrag = () => { setDragFrom(null); setDragOver(null); };
+
+  const defs = f.category ? fieldDefs[f.category] || [] : [];
+  const setAttr = (k) => (e) => setAttrs((p) => ({ ...p, [k]: e.target.value }));
+  const attrPayload = () => {
+    const out = {};
+    defs.forEach((d) => {
+      const v = attrs[d.key];
+      if (v === undefined || v === null || String(v).trim() === "") return;
+      out[d.key] = d.type === "number" ? Number(v) : String(v).trim();
+    });
+    return out;
+  };
+  const missing = useMemo(() => {
+    const m = [];
+    if (!f.title.trim()) m.push("Title");
+    if (!f.category) m.push("Category");
+    if (!f.description.trim()) m.push("Description");
+    if (!f.condition) m.push("Condition");
+    if (!f.city) m.push("City");
+    defs.forEach((d) => { if (d.required && String(attrs[d.key] ?? "").trim() === "") m.push(d.label); });
+    return m;
+  }, [f.title, f.category, f.description, f.condition, f.city, defs, attrs]);
 
   const validate = () => {
     const er = {};
     if (!f.title.trim()) er.title = "Add a title";
     if (!f.category) er.category = "Choose a category";
     if (!f.description.trim()) er.description = "Describe the item";
-    if (!f.city) er.city = "Choose a pickup city";
+    if (!f.condition) er.condition = "Choose a condition";
+    if (!f.city) er.city = "Choose the city where the item is";
     if (images.length === 0) er.images = "Add at least one photo";
+    if (exchange.length === 0) er.exchange = "Choose at least one way to exchange the item";
+    defs.forEach((d) => {
+      const raw = String(attrs[d.key] ?? "").trim();
+      if (!raw) { if (d.required) er[`attr_${d.key}`] = `Enter the ${d.label.toLowerCase()}`; return; }
+      if (d.type === "number") {
+        const n = Number(raw);
+        if (Number.isNaN(n)) er[`attr_${d.key}`] = "Enter a number";
+        else if (d.integer && !Number.isInteger(n)) er[`attr_${d.key}`] = "Enter a whole number";
+        else if ((d.min != null && n < d.min) || (d.max != null && n > d.max)) er[`attr_${d.key}`] = `Enter a value between ${d.min} and ${d.max}`;
+      }
+    });
     const start = parseFloat(f.starting_bid);
     const reserve = parseFloat(f.reserve_price);
     const bin = parseFloat(f.buy_it_now_price);
@@ -145,19 +223,16 @@ export default function CreateListing({ mode = "create" }) {
       if (!bin) er.buy_it_now_price = "Enter a Buy It Now price";
       else if (bin <= (start || 0)) er.buy_it_now_price = "Must be higher than the starting bid";
     }
-    if (f.shipping_cost !== "" && parseFloat(f.shipping_cost) < 0) er.shipping_cost = "Can't be negative";
     setErrors(er);
     return Object.keys(er).length === 0;
   };
 
-  const submit = async (e) => {
-    e.preventDefault();
-    if (!validate()) { toast.error("Please fix the highlighted fields"); return; }
+  const buildPayload = () => {
     const isFixed = f.listing_type === "fixed_price";
     const payload = {
       title: f.title.trim(), category: f.category, subcategory: f.subcategory || null,
       description: f.description.trim(), condition: f.condition, city: f.city, images,
-      shipping_cost: parseFloat(f.shipping_cost) || 0, shipping_from: f.shipping_from || "British Columbia",
+      exchange_methods: exchange, attributes: attrPayload(),
       accepts_best_offer: isFixed ? f.accepts_best_offer : false,
     };
     if (!locked) {
@@ -170,9 +245,18 @@ export default function CreateListing({ mode = "create" }) {
       });
       if (isFixed) payload.reserve_price = null;
     }
+    return payload;
+  };
+
+  const send = async () => {
     setSaving(true);
     try {
-      if (isEdit) {
+      const payload = buildPayload();
+      if (isDraft) {
+        await axios.put(`${API}/listings/${id}`, payload);
+        await axios.post(`${API}/listings/${id}/submit`);
+        toast.success("Submitted for review");
+      } else if (isEdit) {
         const { data } = await axios.put(`${API}/listings/${id}`, payload);
         toast.success(data.requires_reapproval ? "Saved. It will be reviewed again before going live." : "Changes saved");
       } else {
@@ -183,6 +267,51 @@ export default function CreateListing({ mode = "create" }) {
       navigate("/seller");
     } catch (err) {
       toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Could not save the listing");
+      loadQuota();
+    } finally { setSaving(false); }
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!validate()) { toast.error("Please fix the highlighted fields"); return; }
+    if (isNew) {
+      // Warn about a near-identical listing before submitting; the seller decides
+      try {
+        const { data } = await axios.post(`${API}/listings/duplicate-check`, {
+          title: f.title.trim(), images, exclude_id: isDraft ? id : null,
+        });
+        if (data.duplicate) { setDup(data.match); return; }
+      } catch (err) { /* the server still checks on submit */ }
+    }
+    await send();
+  };
+
+  const saveDraft = async () => {
+    if (!f.title.trim()) {
+      setErrors((p) => ({ ...p, title: "Add a title to save a draft" }));
+      toast.error("Add a title to save a draft");
+      return;
+    }
+    const isFixed = f.listing_type === "fixed_price";
+    const num = (v) => (v === "" || Number.isNaN(parseFloat(v)) ? undefined : parseFloat(v));
+    const payload = {
+      title: f.title.trim(), category: f.category || (isDraft ? "" : undefined),
+      subcategory: f.subcategory || null, description: f.description, city: f.city || undefined,
+      condition: f.condition || undefined, images, exchange_methods: exchange, attributes: attrPayload(),
+      listing_type: f.listing_type, duration_days: Number(f.duration_days),
+      accepts_best_offer: isFixed ? f.accepts_best_offer : false,
+      starting_bid: isFixed ? num(f.buy_it_now_price) : num(f.starting_bid),
+      reserve_price: isFixed ? undefined : num(f.reserve_price),
+      buy_it_now_price: num(f.buy_it_now_price),
+    };
+    setSaving(true);
+    try {
+      if (isDraft) await axios.put(`${API}/listings/${id}`, payload);
+      else await axios.post(`${API}/listings/draft`, payload);
+      toast.success("Draft saved. Find it under Drafts on your seller dashboard.");
+      navigate("/seller");
+    } catch (err) {
+      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Could not save the draft");
     } finally { setSaving(false); }
   };
 

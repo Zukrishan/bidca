@@ -26,10 +26,35 @@ class AuctionCreate(BaseModel):
     duration_days: Literal[1, 3, 5, 7, 10] = 7
     images: List[str] = []
     condition: Literal["new", "like_new", "good", "fair", "poor"] = "good"
-    shipping_cost: float = 0
-    shipping_from: str = "British Columbia"
     accepts_best_offer: bool = False
     listing_type: Literal["auction", "fixed_price", "auction_bin"] = "auction"
+    exchange_methods: List[str] = []
+    attributes: dict = {}
+
+
+class DraftCreate(BaseModel):
+    """A draft only needs a title; everything else is optional until the seller submits."""
+    title: str = Field(min_length=1, max_length=120)
+    category: Optional[str] = None
+    subcategory: Optional[str] = None
+    description: Optional[str] = None
+    city: Optional[str] = None
+    condition: Optional[Literal["new", "like_new", "good", "fair", "poor"]] = None
+    images: List[str] = []
+    starting_bid: Optional[float] = None
+    reserve_price: Optional[float] = None
+    buy_it_now_price: Optional[float] = None
+    duration_days: Optional[Literal[1, 3, 5, 7, 10]] = None
+    accepts_best_offer: Optional[bool] = None
+    listing_type: Optional[Literal["auction", "fixed_price", "auction_bin"]] = None
+    exchange_methods: List[str] = []
+    attributes: dict = {}
+
+
+class DuplicateCheck(BaseModel):
+    title: str = ""
+    images: List[str] = []
+    exclude_id: Optional[str] = None
 
 class BidCreate(BaseModel):
     max_bid: float  # Proxy bidding - user's maximum bid
@@ -77,8 +102,8 @@ class ListingEdit(BaseModel):
     subcategory: Optional[str] = None
     condition: Optional[Literal["new", "like_new", "good", "fair", "poor"]] = None
     images: Optional[List[str]] = None
-    shipping_cost: Optional[float] = None
-    shipping_from: Optional[str] = None
+    exchange_methods: Optional[List[str]] = None
+    attributes: Optional[dict] = None
     city: Optional[str] = None
     accepts_best_offer: Optional[bool] = None
     starting_bid: Optional[float] = None
@@ -114,5 +139,6 @@ class CounterResponse(BaseModel):
     action: Literal["accept", "decline"]
 
 class DeliveryUpdate(BaseModel):
-    delivery_method: Literal["pickup", "ship"]
+    # One of the listing's exchange methods; checked against the listing in the endpoint
+    delivery_method: Literal["cash_pickup", "etransfer", "meet_public"]
     buyer_note: Optional[str] = Field(default=None, max_length=1000)

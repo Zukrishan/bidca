@@ -211,28 +211,28 @@ def test_transaction_detail_refusals(admin, anon):
 def test_delivery(admin):
     s, b, lst, t = sold_tx(admin)
     url = f"/api/transactions/{t['_id']}/delivery"
-    r = b.put(url, json={"delivery_method": "pickup", "buyer_note": "  Saturday morning  "})
+    r = b.put(url, json={"delivery_method": "cash_pickup", "buyer_note": "  Saturday morning  "})
     assert r.status_code == 200, r.text
     d = r.json()
-    assert d["_id"] == t["_id"] and d["delivery_method"] == "pickup" and d["buyer_note"] == "Saturday morning"
-    assert any(n["type"] == "delivery_chosen" and "pickup" in n["message"] and "Saturday" in n["message"]
+    assert d["_id"] == t["_id"] and d["delivery_method"] == "cash_pickup" and d["buyer_note"] == "Saturday morning"
+    assert any(n["type"] == "delivery_chosen" and "Cash on pickup" in n["message"] and "Saturday" in n["message"]
                for n in s.get("/api/notifications").json()["notifications"])
-    r = b.put(url, json={"delivery_method": "ship", "buyer_note": None})
-    assert r.json()["delivery_method"] == "ship" and r.json()["buyer_note"] is None
-    assert b.get(f"/api/transactions/{t['_id']}").json()["delivery_method"] == "ship"
-    assert any("shipping" in n["message"] for n in s.get("/api/notifications").json()["notifications"])
+    r = b.put(url, json={"delivery_method": "cash_pickup", "buyer_note": None})
+    assert r.json()["delivery_method"] == "cash_pickup" and r.json()["buyer_note"] is None
+    assert b.get(f"/api/transactions/{t['_id']}").json()["delivery_method"] == "cash_pickup"
+    assert any("Cash on pickup" in n["message"] for n in s.get("/api/notifications").json()["notifications"])
 
 
 def test_delivery_refusals(admin, anon):
     s, b, _, t = sold_tx(admin)
     url = f"/api/transactions/{t['_id']}/delivery"
-    assert anon.put(url, json={"delivery_method": "pickup"}).status_code == 401
-    assert s.put(url, json={"delivery_method": "pickup"}).status_code == 403
-    assert register_user("rdel").put(url, json={"delivery_method": "pickup"}).status_code == 403
+    assert anon.put(url, json={"delivery_method": "cash_pickup"}).status_code == 401
+    assert s.put(url, json={"delivery_method": "cash_pickup"}).status_code == 403
+    assert register_user("rdel").put(url, json={"delivery_method": "cash_pickup"}).status_code == 403
     assert b.put(url, json={"delivery_method": "teleport"}).status_code == 422
-    assert b.put(url, json={"delivery_method": "ship", "buyer_note": "x" * 1001}).status_code == 422
-    assert b.put(url, json={"delivery_method": "ship", "buyer_note": "x" * 1000}).status_code == 200
-    assert b.put("/api/transactions/" + "0" * 24 + "/delivery", json={"delivery_method": "ship"}).status_code == 404
+    assert b.put(url, json={"delivery_method": "cash_pickup", "buyer_note": "x" * 1001}).status_code == 422
+    assert b.put(url, json={"delivery_method": "cash_pickup", "buyer_note": "x" * 1000}).status_code == 200
+    assert b.put("/api/transactions/" + "0" * 24 + "/delivery", json={"delivery_method": "cash_pickup"}).status_code == 404
 
 
 # ---------------- profile ----------------

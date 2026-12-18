@@ -4,10 +4,10 @@ from conftest import active_listing, create_listing, register_user, new_client
 
 def test_owner_edit_pending(seller):
     lst = create_listing(seller)
-    r = seller.put(f"/api/listings/{lst['_id']}", json={"description": "New desc", "shipping_cost": 9})
+    r = seller.put(f"/api/listings/{lst['_id']}", json={"description": "New desc", "exchange_methods": ["etransfer", "meet_public"]})
     assert r.status_code == 200, r.text
     b = r.json()
-    assert b["description"] == "New desc" and b["shipping_cost"] == 9
+    assert b["description"] == "New desc" and b["exchange_methods"] == ["etransfer", "meet_public"]
     assert b["status"] == "pending" and b["requires_reapproval"] is False
 
 
