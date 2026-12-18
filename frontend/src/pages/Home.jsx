@@ -86,10 +86,12 @@ export default function Home() {
   const popular = useFetch("/listings?sort=most_bids&limit=6");
   const cats = useFetch("/categories");
   const kw = useFetch("/popular-keywords");
+  const fixed = useFetch("/listings?listing_type=fixed_price&sort=newly_listed&limit=8");
 
   const categories = cats.data?.categories ? Object.entries(cats.data.categories) : [];
   const endingList = (ending.data?.listings || []).slice(0, 4);
   const popularList = popular.data?.listings || [];
+  const fixedList = fixed.data?.listings || [];
   const nothingLive = !ending.loading && !popular.loading && !ending.error && !popular.error
     && endingList.length === 0 && popularList.length === 0;
 
@@ -171,11 +173,21 @@ export default function Home() {
           </div>
         </section>
 
+        {fixedList.length > 0 && (
+          <div className="mx-auto max-w-[1280px] px-5 pb-16 sm:px-8 sm:pb-[72px]" data-testid="fixed-price-section">
+            <Section title="Buy it now" to="/auctions?listing_type=fixed_price" linkLabel="All fixed-price items">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-6 lg:grid-cols-4">
+                {fixedList.map((l) => <LotCard key={l._id} listing={withId(l)} />)}
+              </div>
+            </Section>
+          </div>
+        )}
+
         <section className="mx-auto mb-16 max-w-[1280px] px-5 sm:mb-[72px] sm:px-8">
           <div className="flex flex-wrap items-center justify-between gap-6 rounded-3xl bg-ink p-8 text-white sm:p-12">
             <div className="max-w-[560px]">
               <h2 className="m-0 font-display text-[28px] font-bold tracking-[-0.02em] sm:text-4xl">Got something worth bidding on?</h2>
-              <p className="mt-3 text-[17px] leading-[1.55] text-[#bdbdbd]">Sell to buyers across BC. Verify your ID once to earn the Verified badge on every listing.</p>
+              <p className="mt-3 text-[17px] leading-[1.55] text-[#bdbdbd]">Sell to buyers across BC. Finish 2 exchanges to earn the Verified badge, and check your ID to show an ID checked badge too.</p>
             </div>
             <Link to="/create-listing" className="rounded-full bg-red px-[30px] py-4 text-base font-semibold text-white hover:bg-red-text hover:text-white">Start selling</Link>
           </div>

@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import { io } from "socket.io-client";
 import axios from "axios";
 import { toast } from "sonner";
-import { Truck, MapPin, Pencil, BadgeCheck } from "lucide-react";
+import { Truck, MapPin, Pencil } from "lucide-react";
 import { API, useAuth, formatApiErrorDetail, formatCAD } from "../App";
 import Navbar from "../components/layout/Navbar";
 import Footer from "../components/layout/Footer";
@@ -11,6 +11,7 @@ import Spinner from "../components/bidca/Spinner";
 import EmptyState from "../components/bidca/EmptyState";
 import AuctionGallery from "../components/bidca/AuctionGallery";
 import AuctionBidPanel from "../components/bidca/AuctionBidPanel";
+import { TrustBadges } from "../components/bidca/Reputation";
 import { ConfirmDialog, ReportDialog } from "../components/bidca/AuctionDialogs";
 import { formatDate, formatRelative, maskName } from "../lib/format";
 
@@ -244,7 +245,8 @@ export default function AuctionDetail() {
             <Link to={`/users/${l.seller_id}`} className="flex items-center gap-4 rounded-[20px] border border-[#e6e6e6] px-5 py-5 text-ink hover:text-ink sm:px-6">
               <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-ink font-display text-lg font-bold text-white">{initials(l.seller_name || si?.full_name)}</span>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 font-semibold">{l.seller_name || si?.full_name}{(si?.verification_badge || l.seller_verified) && <BadgeCheck size={16} className="text-ok-fg" aria-label="ID verified" />}</div>
+                <div className="flex items-center gap-1.5 font-semibold">{l.seller_name || si?.full_name}</div>
+                <TrustBadges verified={si?.verified ?? l.seller_verified} idChecked={si?.id_checked} tiers={si?.tiers} className="mt-1.5" />
                 <div className="mt-0.5 text-sm text-ink-3">{[si?.city || l.seller_city, si?.member_since && `Member since ${formatDate(si.member_since)}`, si && (si.total_ratings > 0 ? `${si.positive_percentage}% positive (${si.total_ratings})` : "No ratings yet")].filter(Boolean).join(" · ")}</div>
               </div>
               <span className="whitespace-nowrap text-sm font-semibold">Profile →</span>

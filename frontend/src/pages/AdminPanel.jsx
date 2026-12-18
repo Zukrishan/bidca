@@ -1,14 +1,15 @@
 /** AdminPanel - Admin.dc.html, rendered inside AdminShell. Section synced to ?section=. */
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import { toast } from "sonner";
-import { ImageOff, IdCard, UserRound, Search, RefreshCw } from "lucide-react";
+import { ImageOff, IdCard, UserRound, Search, RefreshCw, CopyCheck } from "lucide-react";
 import { API, formatApiErrorDetail, formatCAD } from "../App";
 import AdminShell, { ADMIN_SECTIONS } from "../components/layout/AdminShell";
 import EmptyState from "../components/bidca/EmptyState";
 import Spinner from "../components/bidca/Spinner";
 import StatusPill from "../components/bidca/StatusPill";
+import { VerifiedBadge, IdCheckedBadge, TierBadge } from "../components/bidca/Reputation";
 import { formatRelative, formatDate } from "../lib/format";
 
 const origin = () => API.replace(/\/api$/, "");
@@ -121,6 +122,12 @@ function ListingRow({ l, busy, onApprove, onReject, onDelete }) {
       <div className="min-w-0">
         <div className="truncate text-[15px] font-semibold">{l.title}</div>
         <div className="mt-0.5 text-[13px] text-ink-3">{[l.seller_name, l.category, l.created_at && formatRelative(l.created_at)].filter(Boolean).join(" · ")}</div>
+        {l.duplicate_of && (
+          <Link to={`/auctions/${l.duplicate_of}`} target="_blank" rel="noreferrer" data-testid="duplicate-flag"
+            className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-warn-bg px-2.5 py-1 text-xs font-semibold text-warn-fg hover:text-warn-fg">
+            <CopyCheck size={13} aria-hidden="true" />Possible duplicate, view the original
+          </Link>
+        )}
       </div>
       <div className="col-start-2 flex items-center gap-3 font-mono font-semibold sm:col-start-auto sm:justify-end">
         {formatCAD(l.current_bid ?? l.starting_bid)}
@@ -215,25 +222,89 @@ function VerificationsPanel({ ask, onChanged }) {
 }
 
 /* ---------- reports ---------- */
-function ReportItem({ r }) {
+const RESOLUTION_TEXT = {
+  dismissed: "Dismissed",
+  resolved: "Marked as resolved",
+  listing_removed: "Listing removed",
+  seller_suspended: "Seller suspended",
+};
+
+function ReportItem({ r, actions }) {
+  const [note, setNote] = useState("");
+  const open = r.status === "pending";
+  const noteId = `report-note-${r._id}`;
   return (
     <div className="border-t border-[#f0f0f0] pt-3 text-sm" data-testid={`admin-report-${r._id}`}>
       <div className="flex justify-between gap-2"><strong>{r.reason}</strong><span className="text-[13px] text-ink-3">{formatRelative(r.created_at)}</span></div>
-      <div className="mt-0.5 text-ink-2">{r.listing_title || "Listing removed"}</div>
+      <div className="mt-0.5 text-ink-2">
+        {r.listing_id ? (
+          <Link to={`/auctions/${r.listing_id}`} target="_blank" rel="noreferrer" className="font-medium underline">{r.listing_title || "View listing"}</Link>
+        ) : (r.listing_title || "Listing removed")}
+        {r.listing_status && r.listing_status !== "active" && <span className="ml-2 text-[13px] text-ink-3">({r.listing_status})</span>}
+      </div>
       {r.description && <p className="mb-0 mt-1 text-ink-2">{r.description}</p>}
-      {r.reporter_email && <div className="mt-1 text-[13px] text-ink-3">Reported by {r.reporter_email}</div>}
+      <div className="mt-1 text-[13px] text-ink-3">
+        {r.reporter_email ? `Reported by ${r.reporter_email}` : "Reporter account removed"} on {formatDate(r.created_at)}
+        {r.seller_name ? ` · Seller: ${r.seller_name}` : ""}
+      </div>
+      {!open && (
+        <div className="mt-2 rounded-xl bg-wash px-3.5 py-2.5 text-[13px] text-ink-2" data-testid="report-outcome">
+          <strong className="text-ink">{RESOLUTION_TEXT[r.resolution] || "Handled"}</strong>
+          {r.resolved_by_name ? ` by ${r.resolved_by_name}` : ""}{r.resolved_at ? `, ${formatRelative(r.resolved_at)}` : ""}
+          {r.admin_note && <p className="mb-0 mt-1">Note: {r.admin_note}</p>}
+        </div>
+      )}
+      {open && actions && (
+        <div className="mt-3">
+          <label htmlFor={noteId} className="text-[13px] text-ink-3">Note for the record (optional)</label>
+          <input id={noteId} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)}
+            className="mt-1 h-10 w-full rounded-[10px] border border-line-strong px-3 text-sm outline-none focus:border-ink" />
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            <button type="button" disabled={actions.busy} onClick={() => actions.dismiss(r, note)} className={btnOutline} data-testid="report-dismiss">Dismiss</button>
+            <button type="button" disabled={actions.busy} onClick={() => actions.resolve(r, note)} className={btnDark} data-testid="report-resolve">Mark resolved</button>
+            <button type="button" disabled={actions.busy || !r.listing_id || r.listing_status === "rejected"} onClick={() => actions.removeListing(r, note)} className={`${btnOutline} text-bad-fg`} data-testid="report-remove-listing">Remove listing</button>
+            <button type="button" disabled={actions.busy || !r.seller_id} onClick={() => actions.suspendSeller(r, note)} className={`${btnOutline} text-bad-fg`} data-testid="report-suspend-seller">Suspend seller</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-function ReportsPanel() {
-  const [state, reload] = useLoad(async () => (await axios.get(`${API}/admin/reports`, { params: { limit: 50 } })).data, []);
+function useReportActions(reload, ask) {
+  const [busy, setBusy] = useState(false);
+  const run = async (r, action, note, ok) => {
+    setBusy(true);
+    try {
+      await axios.put(`${API}/admin/reports/${r._id}`, { action, admin_note: note.trim() || null });
+      toast.success(ok);
+      await reload();
+    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+  };
+  return {
+    busy,
+    dismiss: (r, n) => run(r, "dismiss", n, "Report dismissed"),
+    resolve: (r, n) => run(r, "resolve", n, "Report marked as resolved"),
+    removeListing: (r, n) => ask({ title: "Remove this listing?", body: `"${r.listing_title}" will be rejected and the seller told. The report is closed.`, label: "Remove listing", danger: true, onConfirm: () => run(r, "remove_listing", n, "Listing removed") }),
+    suspendSeller: (r, n) => ask({ title: "Suspend this seller?", body: `${r.seller_name || "The seller"} will not be able to bid or list until you unsuspend them in Users. The report is closed.`, label: "Suspend seller", danger: true, onConfirm: () => run(r, "suspend_seller", n, "Seller suspended") }),
+  };
+}
+
+function ReportsPanel({ ask, onChanged }) {
+  const [filter, setFilter] = useState("open");
+  const [state, reload] = useLoad(async () => (await axios.get(`${API}/admin/reports`, { params: { status: filter, limit: 50 } })).data, [filter]);
+  const actions = useReportActions(async () => { await reload(); onChanged(); }, ask);
   const list = state.data?.reports || [];
+  const tab = (key, label) => (
+    <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)} data-testid={`reports-filter-${key}`}
+      className={`h-9 rounded-full border px-4 text-sm font-semibold ${filter === key ? "border-ink bg-ink text-white" : "border-line-strong bg-white hover:bg-wash"}`}>{label}</button>
+  );
   return (
-    <SectionCard title="Open reports" aside={<span className="font-mono text-[13px] text-red-text">{state.data?.total ?? 0} open</span>}>
-      <div className="mt-3 flex flex-col gap-3">
-        <Async state={state} retry={reload} empty={!state.loading && !list.length ? <EmptyState title="No open reports" /> : null}>
-          {list.map((r) => <ReportItem key={r._id} r={r} />)}
+    <SectionCard title="Reported listings" aside={<span className="font-mono text-[13px] text-ink-3">{state.data?.total ?? 0} {filter}</span>}>
+      <div className="mt-3 flex gap-2" role="group" aria-label="Filter reports">{tab("open", "Open")}{tab("handled", "Handled")}</div>
+      <div className="mt-4 flex flex-col gap-3">
+        <Async state={state} retry={reload} empty={!state.loading && !list.length ? <EmptyState title={filter === "open" ? "No open reports" : "No handled reports yet"} description={filter === "open" ? "Nothing needs a decision right now." : "Reports you act on will show up here."} /> : null}>
+          {list.map((r) => <ReportItem key={r._id} r={r} actions={actions} />)}
         </Async>
       </div>
     </SectionCard>
@@ -251,7 +322,7 @@ function UsersPanel({ ask, me }) {
     setBusy(true);
     try { await axios.put(`${API}/admin/users/${u._id}`, body); toast.success(ok); await reload(); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
-  const status = (u) => (u.is_banned ? "Banned" : u.is_suspended ? "Suspended" : u.verification_status === "verified" ? "Verified" : "Active");
+  const status = (u) => (u.is_banned ? "Banned" : u.is_suspended ? "Suspended" : "Active");
   const actions = (u) => {
     if (u.role === "admin") return null;
     const link = "text-[13px] font-semibold underline disabled:opacity-50";
@@ -286,11 +357,11 @@ function UsersPanel({ ask, me }) {
       <div className="mt-3">
         <Async state={state} retry={reload} empty={!state.loading && !list.length ? <EmptyState title="No users found" description="Try a different name or email." /> : null}>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse text-sm">
+            <table className="w-full min-w-[760px] border-collapse text-sm">
               <thead>
                 <tr className="text-left text-xs uppercase tracking-[0.08em] text-ink-3">
                   <th scope="col" className="py-2.5 font-medium">Name</th><th scope="col" className="py-2.5 font-medium">City</th>
-                  <th scope="col" className="py-2.5 font-medium">Role</th><th scope="col" className="py-2.5 font-medium">Status</th>
+                  <th scope="col" className="py-2.5 font-medium">Role</th><th scope="col" className="py-2.5 font-medium">Status</th><th scope="col" className="py-2.5 font-medium">Badges</th>
                   <th scope="col" className="py-2.5 text-right font-medium">Joined</th><th scope="col" className="py-2.5 pl-4"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
@@ -300,7 +371,15 @@ function UsersPanel({ ask, me }) {
                     <td className="py-3"><div className="font-semibold">{u.full_name}{me?.id === u._id || me?._id === u._id ? " (you)" : ""}</div><div className="text-[13px] text-ink-3">{u.email}</div></td>
                     <td className="py-3">{u.city || "-"}</td>
                     <td className="py-3 capitalize">{u.role}</td>
-                    <td className={`py-3 ${u.is_banned || u.is_suspended ? "text-bad-fg" : u.verification_status === "verified" ? "text-ok-fg" : "text-ink-3"}`}>{status(u)}</td>
+                    <td className={`py-3 ${u.is_banned || u.is_suspended ? "text-bad-fg" : "text-ink-3"}`}>{status(u)}</td>
+                    <td className="py-3" data-testid={`admin-user-badges-${u._id}`}>
+                      <span className="flex flex-wrap gap-1.5">
+                        {u.verified && <VerifiedBadge />}
+                        {u.id_checked && <IdCheckedBadge />}
+                        {(u.tiers || []).map((t) => <TierBadge key={t} tier={t} />)}
+                        {!u.verified && !u.id_checked && !(u.tiers || []).length && <span className="text-ink-3">-</span>}
+                      </span>
+                    </td>
                     <td className="py-3 text-right text-ink-3">{u.created_at ? formatDate(u.created_at) : "-"}</td>
                     <td className="py-3 pl-4">{actions(u)}</td>
                   </tr>
@@ -323,6 +402,7 @@ function Overview({ stats, ask, onChanged, goto }) {
     ["Listings awaiting review", s.pending_listings, true], ["ID checks waiting", s.pending_verifications, true],
     ["Bids placed", s.total_bids], ["Completed sales", s.total_transactions],
     ["Total sales value", formatCAD(s.total_gmv)], ["Open reports", s.pending_reports, true],
+    ["Platform fee", s.platform_revenue > 0 ? formatCAD(s.platform_revenue) : "Free"],
   ];
   const [queue, reloadQ] = useLoad(async () => (await axios.get(`${API}/admin/listings`, { params: { status: "pending", limit: 4 } })).data, []);
   const [reports, reloadR] = useLoad(async () => (await axios.get(`${API}/admin/reports`, { params: { limit: 3 } })).data, []);
@@ -336,7 +416,7 @@ function Overview({ stats, ask, onChanged, goto }) {
           {tiles?.map(([k, v, hot]) => (
             <div key={k} className="rounded-2xl border border-line bg-white px-4 py-4 sm:px-5 sm:py-[18px]">
               <div className="text-[13px] text-ink-3">{k}</div>
-              <div className={`mt-1.5 font-mono text-2xl font-semibold sm:text-[28px] ${hot && v ? "text-red-text" : ""}`}>{v}</div>
+              <div className={`mt-1.5 font-mono text-2xl font-semibold sm:text-[28px] ${hot && v ? "text-red-text" : ""}`} data-testid={`stat-${k.toLowerCase().replace(/\s+/g, "-")}`}>{v}</div>
             </div>
           ))}
         </div>
@@ -349,7 +429,7 @@ function Overview({ stats, ask, onChanged, goto }) {
             </Async>
           </div>
         </SectionCard>
-        <SectionCard title="Reports" aside={<span className="font-mono text-[13px] text-red-text">{reports.data?.total ?? 0} open</span>}>
+        <SectionCard title="Reports" aside={<button type="button" onClick={() => goto("reports")} className="text-[13px] font-semibold hover:text-red">{reports.data?.total ?? 0} open &rarr;</button>}>
           <div className="mt-3 flex flex-col gap-3">
             <Async state={reports} retry={reloadR} empty={!reports.loading && !rl.length ? <p className="text-sm text-ink-3">No open reports.</p> : null}>
               {rl.map((r) => <ReportItem key={r._id} r={r} />)}
@@ -377,7 +457,7 @@ export default function AdminPanel() {
       {section === "overview" && <Overview stats={stats} ask={ask} onChanged={reloadStats} goto={goto} />}
       {section === "listings" && <ListingsPanel ask={ask} onChanged={reloadStats} />}
       {section === "verifications" && <VerificationsPanel ask={ask} onChanged={reloadStats} />}
-      {section === "reports" && <ReportsPanel />}
+      {section === "reports" && <ReportsPanel ask={ask} onChanged={reloadStats} />}
       {section === "users" && <UsersPanel ask={ask} />}
       <ConfirmDialog confirm={confirm} onCancel={closeConfirm} />
     </AdminShell>

@@ -189,34 +189,6 @@ async def refresh_token(request: Request, response: Response, session: AsyncSess
     except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="Invalid refresh token")
 
-# User Profile (public)
-@router.get("/users/{user_id}/profile")
-async def get_user_profile(user_id: str, session: AsyncSession = Depends(get_session)):
-    row = await session.get(User, user_id)
-    if not row:
-        raise HTTPException(status_code=404, detail="User not found")
-    user = to_dict(row)
-    
-    # Get active listings
-    active_listings = (await session.execute(
-        select(func.count()).select_from(Listing).where(Listing.seller_id == row.id, Listing.status == "active")
-    )).scalar_one()
-    
-    return {
-        "id": user["_id"],
-        "full_name": user["full_name"],
-        "city": user["city"],
-        "province": user.get("province") or "British Columbia",
-        "verification_badge": user.get("verification_badge", False),
-        "seller_rating": user.get("seller_rating", 0),
-        "total_ratings": user.get("total_ratings", 0),
-        "positive_percentage": calculate_positive_percentage(user),
-        "total_sales": user.get("total_sales", 0),
-        "active_listings": active_listings,
-        "member_since": user.get("created_at")
-    }
-
-
 # Password reset / change
 RESET_TOKEN_TTL = timedelta(hours=1)
 RESET_MAX_PER_HOUR = 3

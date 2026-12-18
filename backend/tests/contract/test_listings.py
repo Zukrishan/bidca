@@ -113,7 +113,8 @@ def test_listing_detail_anonymous_shape(shared_listing, seller):
         assert isinstance(rel["_id"], str) and rel["_id"] != d["_id"] and rel["category"] == d["category"]
     si = d["seller_info"]
     assert set(si) == {"full_name", "city", "seller_rating", "total_ratings", "positive_percentage",
-                       "verification_badge", "total_sales", "member_since"}
+                       "verification_badge", "total_sales", "member_since",
+                       "id_checked", "verified", "tiers"}
     assert si["full_name"] == seller.name and is_iso(si["member_since"])
 
 

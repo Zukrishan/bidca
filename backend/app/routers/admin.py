@@ -11,9 +11,12 @@ import jwt
 
 from app.config import logger, JWT_ALGORITHM, get_jwt_secret
 from sqlalchemy import select, func, update, delete, or_
+from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
+from pydantic import BaseModel, Field
 from app.pg import get_session
 from app.models import User, Listing, Bid, Transaction, Verification, Report
+from app.reputation import reputations
 from app.serialize import to_dict, to_dicts
 from app.security import hash_password, verify_password, create_access_token, create_refresh_token
 from app.deps import get_current_user, get_optional_user, require_admin
@@ -63,7 +66,7 @@ async def _count(session, model, *where):
 @router.get("/admin/stats")
 async def admin_get_stats(admin: dict = Depends(require_admin), session: AsyncSession = Depends(get_session)):
     total_users = await _count(session, User)
-    total_listings = await _count(session, Listing)
+    total_listings = await _count(session, Listing, Listing.status != "draft")
     active_auctions = await _count(session, Listing, Listing.status == "active")
     pending_listings = await _count(session, Listing, Listing.status == "pending")
     pending_verifications = await _count(session, Verification, Verification.status == "pending")
@@ -96,7 +99,8 @@ async def admin_get_listings(
     admin: dict = Depends(require_admin),
     session: AsyncSession = Depends(get_session)
 ):
-    where = []
+    # Drafts belong to the seller until they submit them: admins never see them.
+    where = [Listing.status != "draft"]
     if status:
         where.append(Listing.status == status)
 
@@ -169,8 +173,12 @@ async def admin_get_users(
     )).scalars().all()
 
     users = to_dicts(rows, exclude=("password_hash",))
+    reps = await reputations(session, [d["_id"] for d in users])
     for doc in users:
         doc["positive_percentage"] = calculate_positive_percentage(doc)
+        rep = reps[doc["_id"]]
+        doc.update(verified=rep["verified"], id_checked=rep["id_checked"], tiers=rep["tiers"],
+                   completed_transactions=rep["completed_transactions"])
 
     total = await _count(session, User, *where)
     return {"users": users, "total": total, "page": page}
@@ -238,20 +246,90 @@ async def admin_review_verification(
 
     return {"message": f"Verification {status}"}
 
+REPORT_RESOLUTIONS = {
+    "dismiss": ("dismissed", "dismissed"),
+    "resolve": ("resolved", "resolved"),
+    "remove_listing": ("resolved", "listing_removed"),
+    "suspend_seller": ("resolved", "seller_suspended"),
+}
+
+
 @router.get("/admin/reports")
 async def admin_get_reports(
-    status: str = "pending",
+    status: Literal["open", "pending", "handled", "all"] = "open",
     page: int = 1,
     limit: int = 20,
     admin: dict = Depends(require_admin),
     session: AsyncSession = Depends(get_session)
 ):
+    # "open" (alias "pending") = not handled yet; "handled" = dismissed or resolved
+    where = []
+    if status in ("open", "pending"):
+        where.append(Report.status == "pending")
+    elif status == "handled":
+        where.append(Report.status != "pending")
+
     skip = max((page - 1) * limit, 0)
+    handler = aliased(User)
     rows = (await session.execute(
-        select(Report).where(Report.status == status)
+        select(Report, Listing.status, Listing.seller_id, Listing.seller_name, handler.full_name)
+        .outerjoin(Listing, Listing.id == Report.listing_id)
+        .outerjoin(handler, handler.id == Report.resolved_by)
+        .where(*where)
         .order_by(Report.created_at.desc(), Report.id.desc())
         .offset(skip).limit(max(limit, 0))
-    )).scalars().all()
+    )).all()
 
-    total = await _count(session, Report, Report.status == status)
-    return {"reports": to_dicts(rows), "total": total, "page": page}
+    reports = []
+    for r, listing_status, seller_id, seller_name, handled_by in rows:
+        d = to_dict(r)
+        d.update(listing_status=listing_status, seller_id=seller_id, seller_name=seller_name,
+                 resolved_by_name=handled_by)
+        reports.append(d)
+    total = await _count(session, Report, *where)
+    return {"reports": reports, "total": total, "page": page}
+
+
+class ReportAction(BaseModel):
+    action: Literal["dismiss", "resolve", "remove_listing", "suspend_seller"]
+    admin_note: Optional[str] = Field(default=None, max_length=1000)
+
+
+@router.put("/admin/reports/{report_id}")
+async def admin_handle_report(report_id: str, body: ReportAction, admin: dict = Depends(require_admin),
+                              session: AsyncSession = Depends(get_session)):
+    report = (await session.execute(
+        select(Report).where(Report.id == report_id).with_for_update())).scalar_one_or_none()
+    if not report:
+        raise HTTPException(status_code=404, detail="Report not found")
+    if report.status != "pending":
+        raise HTTPException(status_code=409, detail="This report has already been handled")
+
+    listing = None
+    if report.listing_id:
+        listing = (await session.execute(
+            select(Listing).where(Listing.id == report.listing_id).with_for_update())).scalar_one_or_none()
+    notify = None
+    if body.action == "remove_listing":
+        if not listing:
+            raise HTTPException(status_code=400, detail="This listing no longer exists")
+        listing.status = "rejected"
+        notify = (listing.seller_id, f"Your listing '{listing.title}' was removed after a report", listing.id)
+    elif body.action == "suspend_seller":
+        if not listing:
+            raise HTTPException(status_code=400, detail="This listing no longer exists, so its seller is unknown")
+        seller = (await session.execute(
+            select(User).where(User.id == listing.seller_id).with_for_update())).scalar_one()
+        if seller.role == "admin":
+            raise HTTPException(status_code=400, detail="Admin accounts cannot be suspended")
+        seller.is_suspended = True
+
+    report.status, report.resolution = REPORT_RESOLUTIONS[body.action]
+    report.admin_note = (body.admin_note or "").strip() or None
+    report.resolved_by = admin["_id"]
+    report.resolved_at = datetime.now(timezone.utc)
+    await session.commit()
+
+    if notify:
+        await create_notification(notify[0], "listing_status", notify[1], notify[2])
+    return {"message": "Report handled", "status": report.status, "resolution": report.resolution}
