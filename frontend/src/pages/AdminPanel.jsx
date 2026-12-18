@@ -356,7 +356,7 @@ function UsersPanel({ ask, me }) {
     >
       <div className="mt-3">
         <Async state={state} retry={reload} empty={!state.loading && !list.length ? <EmptyState title="No users found" description="Try a different name or email." /> : null}>
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full min-w-[760px] border-collapse text-sm">
               <thead>
                 <tr className="text-left text-xs uppercase tracking-[0.08em] text-ink-3">
