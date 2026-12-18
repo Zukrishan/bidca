@@ -64,10 +64,13 @@ def test_register_success_shape_and_cookies():
     c = new_client()
     r = c.post("/api/auth/register", json={
         "email": f"Contract_Reg_{uid}@Example.com", "password": PASSWORD,
-        "full_name": "Reg User", "city": "Victoria", "postal_code": "v8w 1a1"})
+        "full_name": "Reg User", "city": "Victoria", "postal_code": "v8w 1a1",
+        "age_confirmed": True, "terms_accepted": True})
     assert r.status_code == 200
     d = r.json()
-    assert set(d) == {"id", "email", "full_name", "city", "role", "verification_status", "email_prefs"}
+    assert set(d) == {"id", "email", "full_name", "display_name", "avatar_url", "city", "role", "verification_status",
+                      "email_verified", "onboarding_completed", "email_prefs"}
+    assert d["email_verified"] is False and d["onboarding_completed"] is False
     assert d["email"] == f"contract_reg_{uid}@example.com"  # lower-cased
     assert d["role"] == "user" and d["verification_status"] == "unverified"
     assert d["city"] == "Victoria" and d["full_name"] == "Reg User"
@@ -84,7 +87,7 @@ def test_register_success_shape_and_cookies():
 def test_register_duplicate_email_400(fresh_user):
     r = new_client().post("/api/auth/register", json={
         "email": fresh_user.email.upper(), "password": PASSWORD, "full_name": "Dup",
-        "city": "Vancouver", "postal_code": "V6B1A1"})
+        "city": "Vancouver", "postal_code": "V6B1A1", "age_confirmed": True, "terms_accepted": True})
     assert r.status_code == 400
     assert r.json()["detail"] == "Email already registered"
 
@@ -93,7 +96,8 @@ def test_register_duplicate_email_400(fresh_user):
 def test_register_non_bc_postal_400(postal):
     r = new_client().post("/api/auth/register", json={
         "email": f"contract_pc_{uuid.uuid4().hex[:8]}@example.com", "password": PASSWORD,
-        "full_name": "PC", "city": "Vancouver", "postal_code": postal})
+        "full_name": "PC", "city": "Vancouver", "postal_code": postal,
+        "age_confirmed": True, "terms_accepted": True})
     assert r.status_code == 400
     assert "British Columbia postal codes" in r.json()["detail"]
 
@@ -117,7 +121,8 @@ def test_login_success_shape(fresh_user):
     r = c.post("/api/auth/login", json={"email": fresh_user.email, "password": PASSWORD})
     assert r.status_code == 200
     d = r.json()
-    assert set(d) == {"id", "email", "full_name", "city", "role", "verification_status",
+    assert set(d) == {"id", "email", "full_name", "display_name", "avatar_url", "city", "role", "verification_status",
+                      "email_verified", "onboarding_completed",
                       "verification_badge", "seller_rating", "total_ratings", "positive_percentage", "email_prefs"}
     assert d["id"] == fresh_user.id and d["role"] == "user"
     assert d["verification_badge"] is False
@@ -133,7 +138,7 @@ def test_login_email_case_insensitive(fresh_user):
 def test_login_wrong_password_401_then_success_resets(fresh_user):
     c = new_client()
     r = c.post("/api/auth/login", json={"email": fresh_user.email, "password": "wrong-password"})
-    assert r.status_code == 401 and r.json()["detail"] == "Invalid credentials"
+    assert r.status_code == 401 and r.json()["detail"] == "Invalid email or password"
     assert c.post("/api/auth/login", json={"email": fresh_user.email, "password": PASSWORD}).status_code == 200
 
 
@@ -163,7 +168,7 @@ def test_brute_force_existing_user_locked_even_with_correct_password():
     assert codes == [401, 401, 401, 401, 429]
     r = c.post("/api/auth/login", json={"email": u.email, "password": PASSWORD})
     assert r.status_code == 429
-    assert r.json()["detail"] == "Too many login attempts. Try again later."
+    assert r.json()["detail"] == "Too many failed sign-in attempts. Try again in 12 hours."
 
 
 def test_me_requires_auth(anon):

@@ -27,3 +27,6 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
 
 # Local upload storage (default: backend/uploads, same as the original server.py location)
 UPLOAD_DIR = Path(os.environ.get("UPLOAD_DIR", str(Path(__file__).resolve().parent.parent / "uploads")))
+
+# Sign-in lockout: this many hours after 5 consecutive failed attempts (client spec section 3)
+LOGIN_LOCKOUT_HOURS = float(os.environ.get("LOGIN_LOCKOUT_HOURS", "12"))

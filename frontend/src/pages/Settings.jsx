@@ -1,12 +1,16 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { CheckCircle2, MailWarning } from "lucide-react";
 import axios from "axios";
 import { toast } from "sonner";
 import { useAuth, API, formatApiErrorDetail } from "../App";
 import AppShell from "../components/layout/AppShell";
 import Field from "../components/bidca/Field";
+import AvatarUploader from "../components/bidca/AvatarUploader";
+import PreferredExchangePicker from "../components/bidca/PreferredExchangePicker";
 
 const POSTAL_RE = /^V\d[A-Z] ?\d[A-Z]\d$/;
+const DISPLAY_NAME_RE = /^[\p{L}\p{N}_ .-]+$/u;
 const PREFS = [
   ["outbid", "I'm outbid"],
   ["won", "I win an auction or an offer is answered"],
@@ -18,9 +22,9 @@ const DEFAULT_PREFS = { outbid: true, ending_soon: true, won: true, offers: true
 
 const BTN = "inline-flex h-[46px] items-center justify-center rounded-full bg-ink px-6 text-[15px] font-semibold text-white hover:bg-ink-2 disabled:opacity-50";
 
-function Row({ title, hint, danger, last, children }) {
+function Row({ id, title, hint, danger, last, children }) {
   return (
-    <section className={`grid gap-4 py-8 md:grid-cols-[220px_minmax(0,1fr)] md:gap-8 ${last ? "" : "border-b border-line"}`}>
+    <section id={id} className={`grid gap-4 py-8 md:grid-cols-[220px_minmax(0,1fr)] md:gap-8 ${last ? "" : "border-b border-line"}`}>
       <div>
         <h2 className={`text-[17px] font-semibold ${danger ? "text-bad-fg" : ""}`}>{title}</h2>
         {hint && <p className="mt-1.5 text-sm leading-relaxed text-ink-3">{hint}</p>}
@@ -33,8 +37,9 @@ function Row({ title, hint, danger, last, children }) {
 export default function Settings() {
   const { user, refreshUser, logout } = useAuth();
   const navigate = useNavigate();
+  const { hash } = useLocation();
   const [cities, setCities] = useState([]);
-  const [profile, setProfile] = useState({ full_name: "", city: "", postal_code: "" });
+  const [profile, setProfile] = useState({ full_name: "", display_name: "", city: "", postal_code: "" });
   const [profileErr, setProfileErr] = useState({});
   const [savingProfile, setSavingProfile] = useState(false);
   const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
@@ -43,10 +48,21 @@ export default function Settings() {
   const [savingPw, setSavingPw] = useState(false);
   const [prefs, setPrefs] = useState(DEFAULT_PREFS);
   const [savingPrefs, setSavingPrefs] = useState(false);
+  const [exchange, setExchange] = useState([]);
+  const [savingExchange, setSavingExchange] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [delPw, setDelPw] = useState("");
   const [delErr, setDelErr] = useState("");
   const [deleting, setDeleting] = useState(false);
+
+  // Links such as /settings#your-data (from the Privacy Policy) jump to their section
+  useEffect(() => {
+    if (!hash) return;
+    const el = document.getElementById(hash.slice(1));
+    if (el) el.scrollIntoView({ block: "start" });
+  }, [hash, user]);
 
   useEffect(() => {
     axios.get(`${API}/cities`).then(({ data }) => setCities(data.cities || [])).catch(() => {});
@@ -54,7 +70,11 @@ export default function Settings() {
 
   useEffect(() => {
     if (!user) return;
-    setProfile({ full_name: user.full_name || "", city: user.city || "", postal_code: user.postal_code || "" });
+    setProfile({
+      full_name: user.full_name || "", display_name: user.display_name || "",
+      city: user.city || "", postal_code: user.postal_code || "",
+    });
+    setExchange(user.preferred_exchange || []);
     setPrefs({ ...DEFAULT_PREFS, ...(user.email_prefs || {}) });
   }, [user]);
 
@@ -63,13 +83,17 @@ export default function Settings() {
     const errs = {};
     if (!profile.full_name.trim()) errs.full_name = "Enter your full name.";
     if (!profile.city) errs.city = "Select your city.";
+    const dn = profile.display_name.trim();
+    if (dn && (dn.length < 2 || dn.length > 30)) errs.display_name = "Use 2 to 30 characters.";
+    else if (dn && !DISPLAY_NAME_RE.test(dn)) errs.display_name = "Use only letters, numbers, spaces, dots, underscores and hyphens.";
     if (!POSTAL_RE.test(profile.postal_code.toUpperCase().trim())) errs.postal_code = "Use a BC postal code like V6B 1A1.";
     setProfileErr(errs);
     if (Object.keys(errs).length) return;
     setSavingProfile(true);
     try {
       await axios.put(`${API}/users/me`, {
-        full_name: profile.full_name.trim(), city: profile.city, postal_code: profile.postal_code.toUpperCase().trim(),
+        full_name: profile.full_name.trim(), display_name: dn, city: profile.city,
+        postal_code: profile.postal_code.toUpperCase().trim(),
       });
       await refreshUser();
       toast.success("Profile saved");
@@ -111,6 +135,52 @@ export default function Settings() {
     }
   };
 
+  const saveExchange = async () => {
+    setSavingExchange(true);
+    try {
+      await axios.put(`${API}/users/me`, { preferred_exchange: exchange });
+      await refreshUser();
+      toast.success("Exchange preferences saved");
+    } catch (err) {
+      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Could not save your preferences");
+    } finally {
+      setSavingExchange(false);
+    }
+  };
+
+  const resendEmail = async () => {
+    setResending(true);
+    try {
+      const { data } = await axios.post(`${API}/auth/resend-verification`);
+      if (data.email_verified) await refreshUser();
+      else toast.success("Confirmation email sent. Check your inbox.");
+    } catch (err) {
+      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Could not send the email. Try again.");
+    } finally {
+      setResending(false);
+    }
+  };
+
+  const downloadData = async () => {
+    setDownloading(true);
+    try {
+      const { data } = await axios.get(`${API}/account/export`, { responseType: "blob" });
+      const url = URL.createObjectURL(data);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "bidca-my-data.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success("Your data was downloaded");
+    } catch {
+      toast.error("Could not download your data. Try again.");
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   const deleteAccount = async (e) => {
     e.preventDefault();
     setDelErr("");
@@ -127,20 +197,22 @@ export default function Settings() {
     }
   };
 
-  const initials = (user?.full_name || "?").split(/\s+/).map((s) => s[0]).slice(0, 2).join("").toUpperCase();
-
   return (
     <AppShell title="Profile & settings">
       <div className="max-w-[900px]">
+        <Row title="Profile picture" hint="Optional. Shown in the menu and on your public profile.">
+          <AvatarUploader />
+        </Row>
+
         <Row title="Public profile" hint="Shown on your listings.">
           <form onSubmit={saveProfile} className="flex flex-col gap-4" data-testid="profile-form">
-            <div className="flex items-center gap-4">
-              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-ink text-[22px] font-bold text-white" aria-hidden="true">{initials}</span>
-              <div className="min-w-0 text-sm text-ink-2">Signed in as <span className="break-all font-semibold text-ink">{user?.email}</span></div>
-            </div>
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <Field label="Full name" inputClassName="h-12" value={profile.full_name} error={profileErr.full_name}
-                onChange={(e) => setProfile({ ...profile, full_name: e.target.value })} />
+                onChange={(e) => setProfile({ ...profile, full_name: e.target.value })} data-testid="settings-full-name" />
+              <Field label="Display name (optional)" inputClassName="h-12" value={profile.display_name} error={profileErr.display_name}
+                maxLength={30} autoComplete="nickname" data-testid="settings-display-name"
+                hint="Other people see this instead of your full name. Leave it blank to use your full name."
+                onChange={(e) => setProfile({ ...profile, display_name: e.target.value })} />
               <Field label="Email" inputClassName="h-12" value={user?.email || ""} readOnly disabled hint="Email can't be changed." />
               <Field as="select" label="City" inputClassName="h-12" value={profile.city} error={profileErr.city}
                 onChange={(e) => setProfile({ ...profile, city: e.target.value })}>
@@ -154,6 +226,35 @@ export default function Settings() {
             </div>
             <button type="submit" disabled={savingProfile} className={`${BTN} self-start`}>{savingProfile ? "Saving..." : "Save profile"}</button>
           </form>
+        </Row>
+
+        <Row title="How you like to exchange" hint="Shown to buyers and sellers. BidCa does not handle payment, so you agree the details with each other.">
+          <div className="flex flex-col gap-4">
+            <PreferredExchangePicker value={exchange} onChange={setExchange} />
+            <button type="button" onClick={saveExchange} disabled={savingExchange} data-testid="save-exchange" className={`${BTN} self-start`}>
+              {savingExchange ? "Saving..." : "Save preferences"}
+            </button>
+          </div>
+        </Row>
+
+        <Row title="Email address" hint="We email you a link to confirm it. You need a confirmed email to bid, sell and rate.">
+          <div className="flex flex-col gap-3" data-testid="email-status">
+            <div className="break-all text-[15px] font-semibold">{user?.email}</div>
+            {user?.email_verified ? (
+              <p className="m-0 flex items-center gap-2 text-sm font-semibold text-ok-fg" data-testid="email-confirmed">
+                <CheckCircle2 size={18} aria-hidden="true" /> Confirmed
+              </p>
+            ) : (
+              <>
+                <p className="m-0 flex items-center gap-2 text-sm font-semibold text-warn-fg" data-testid="email-unconfirmed">
+                  <MailWarning size={18} aria-hidden="true" /> Not confirmed yet
+                </p>
+                <button type="button" onClick={resendEmail} disabled={resending} data-testid="settings-resend" className={`${BTN} self-start`}>
+                  {resending ? "Sending..." : "Resend confirmation email"}
+                </button>
+              </>
+            )}
+          </div>
         </Row>
 
         <Row title="Password" hint="At least 8 characters.">
@@ -187,7 +288,21 @@ export default function Settings() {
           </div>
         </Row>
 
-        <Row title="Delete account" danger last>
+        <Row id="your-data" title="Your data" hint="Your right to see what BidCa holds about you.">
+          <p className="mb-3.5 max-w-[480px] text-sm leading-relaxed text-ink-2">
+            Download a copy of your profile, listings, bids, offers, sales and purchases, ratings, watchlist, saved searches,
+            notifications and the times you agreed to our terms. It does not include your password or your ID photos.
+            See the <Link to="/privacy" className="underline">Privacy Policy</Link> for how we use it.
+          </p>
+          <button type="button" onClick={downloadData} disabled={downloading} data-testid="download-my-data" className={BTN}>
+            {downloading ? "Preparing..." : "Download my data"}
+          </button>
+          <p className="mt-4 text-sm text-ink-3">
+            New here? <Link to="/welcome" className="underline">Read the welcome guide again</Link>.
+          </p>
+        </Row>
+
+        <Row id="delete-account" title="Delete account" danger last>
           <p className="mb-3.5 max-w-[480px] text-sm leading-relaxed text-ink-2">
             You can't delete your account while you have live listings or are the top bidder on an active auction. This can't be undone.
           </p>

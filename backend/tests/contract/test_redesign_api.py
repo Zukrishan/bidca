@@ -250,7 +250,8 @@ def test_me_includes_email_prefs(fresh_user):
     c2 = new_client()
     reg = c2.post("/api/auth/register", json={
         "email": f"contract_prefs_{uuid.uuid4().hex[:8]}@example.com", "password": PASSWORD,
-        "full_name": "Prefs", "city": "Surrey", "postal_code": "V3T 1A1"})
+        "full_name": "Prefs", "city": "Surrey", "postal_code": "V3T 1A1",
+        "age_confirmed": True, "terms_accepted": True})
     assert set(reg.json()["email_prefs"]) == PREFS
 
 
@@ -312,7 +313,7 @@ def test_delete_account(admin):
     c2 = new_client()
     assert c2.post("/api/auth/register", json={
         "email": u.email, "password": PASSWORD, "full_name": "Again", "city": "Surrey",
-        "postal_code": "V3T 1A1"}).status_code == 200
+        "postal_code": "V3T 1A1", "age_confirmed": True, "terms_accepted": True}).status_code == 200
 
 
 def test_delete_account_refusals(admin, anon):
@@ -384,7 +385,8 @@ def test_contact_rate_limit():
 def test_register_password_min_length():
     c = new_client()
     body = {"email": f"contract_pw_{uuid.uuid4().hex[:8]}@example.com", "password": "short12",
-            "full_name": "Pw", "city": "Surrey", "postal_code": "V3T 1A1"}
+            "full_name": "Pw", "city": "Surrey", "postal_code": "V3T 1A1",
+            "age_confirmed": True, "terms_accepted": True}
     r = c.post("/api/auth/register", json=body)
     assert r.status_code == 400 and "8 characters" in r.json()["detail"]
     body["password"] = "12345678"

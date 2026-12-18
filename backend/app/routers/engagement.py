@@ -10,8 +10,9 @@ from app.models import Listing, Watchlist, SavedSearch, Notification, Transactio
 from app.serialize import to_dict, to_dicts, mask_name
 from app.reputation import reputation, refresh_seller_snapshot
 from app.constants import calculate_positive_percentage
-from app.deps import get_current_user
+from app.deps import get_current_user, get_verified_user
 from app.constants import EXCHANGE_METHODS
+from app.serialize import public_name
 from app.schemas import SavedSearchCreate, FeedbackCreate, DeliveryUpdate
 from app.realtime import create_notification
 
@@ -101,9 +102,9 @@ async def get_transaction(transaction_id: str, user: dict = Depends(get_current_
     )).first() is not None
     d = to_dict(t)
     d["listing"] = to_dict(listing)
-    d["seller"] = {"id": seller.id, "full_name": seller.full_name, "city": seller.city,
+    d["seller"] = {"id": seller.id, "full_name": public_name(seller), "city": seller.city,
                    "seller_rating": seller.seller_rating, "total_ratings": seller.total_ratings}
-    d["buyer"] = {"id": buyer.id, "full_name": buyer.full_name, "city": buyer.city}
+    d["buyer"] = {"id": buyer.id, "full_name": public_name(buyer), "city": buyer.city}
     d["my_feedback_left"] = left
     return d
 
@@ -130,7 +131,7 @@ async def set_delivery(transaction_id: str, body: DeliveryUpdate, user: dict = D
     await session.commit()
     result = to_dict(t)
 
-    msg = f"{user['full_name']} chose {EXCHANGE_METHODS[body.delivery_method]} for '{title or 'your item'}'"
+    msg = f"{public_name(user)} chose {EXCHANGE_METHODS[body.delivery_method]} for '{title or 'your item'}'"
     if result["buyer_note"]:
         msg += f": {result['buyer_note'][:200]}"
     await create_notification(seller_id, "delivery_chosen", msg, listing_id)
@@ -159,7 +160,7 @@ async def _apply_outcome(session, transaction) -> bool:
 
 
 @router.post("/transactions/{transaction_id}/feedback")
-async def leave_feedback(transaction_id: str, feedback: FeedbackCreate, user: dict = Depends(get_current_user),
+async def leave_feedback(transaction_id: str, feedback: FeedbackCreate, user: dict = Depends(get_verified_user),
                          session: AsyncSession = Depends(get_session)):
     # Row lock: two quick submits from the same user can't both pass the "already rated" check.
     transaction = (await session.execute(
@@ -184,7 +185,7 @@ async def leave_feedback(transaction_id: str, feedback: FeedbackCreate, user: di
 
     session.add(Feedback(
         transaction_id=transaction_id, listing_id=transaction.listing_id, from_user_id=user["_id"],
-        from_user_name=user["full_name"], to_user_id=target_id, rating=feedback.rating,
+        from_user_name=public_name(user), to_user_id=target_id, rating=feedback.rating,
         comment=feedback.comment, feedback_type=feedback_type,
     ))
     await session.flush()
@@ -215,7 +216,7 @@ async def leave_feedback(transaction_id: str, feedback: FeedbackCreate, user: di
     await session.commit()
 
     word = {"positive": "green (completed)", "neutral": "yellow (disputed)", "negative": "red (didn't complete)"}[feedback.rating]
-    await create_notification(target_id, "feedback", f"{user['full_name']} rated your transaction {word}", listing_id)
+    await create_notification(target_id, "feedback", f"{public_name(user)} rated your transaction {word}", listing_id)
     return {"message": "Feedback submitted"}
 
 

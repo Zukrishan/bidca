@@ -8,6 +8,12 @@ class UserRegister(BaseModel):
     city: str
     postal_code: str
     province: str = "British Columbia"
+    # Required to be true; defaults to false so the server can answer with a clear 400 instead of a 422
+    age_confirmed: bool = False
+    terms_accepted: bool = False
+
+class VerifyEmailRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=200)
 
 class UserLogin(BaseModel):
     email: EmailStr
@@ -125,6 +131,10 @@ class ProfileUpdate(BaseModel):
     city: Optional[str] = None
     postal_code: Optional[str] = None
     email_prefs: Optional[EmailPrefsUpdate] = None
+    # "" clears the value (display_name -> show full name, avatar_url -> default initials avatar)
+    display_name: Optional[str] = None
+    avatar_url: Optional[str] = None
+    preferred_exchange: Optional[List[str]] = None
 
 class DeleteAccount(BaseModel):
     password: str

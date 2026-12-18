@@ -19,7 +19,7 @@ from app.models import User, Listing, Bid, Transaction, Verification, Report
 from app.reputation import reputations
 from app.serialize import to_dict, to_dicts
 from app.security import hash_password, verify_password, create_access_token, create_refresh_token
-from app.deps import get_current_user, get_optional_user, require_admin
+from app.deps import get_current_user, get_optional_user, get_verified_user, require_admin
 from app.constants import *
 from app.schemas import *
 from app.realtime import sio, broadcast_bid_update, broadcast_auction_end, send_user_notification, create_notification
@@ -28,7 +28,7 @@ router = APIRouter()
 
 # Verification
 @router.post("/verification/submit")
-async def submit_verification(data: VerificationSubmit, user: dict = Depends(get_current_user),
+async def submit_verification(data: VerificationSubmit, user: dict = Depends(get_verified_user),
                               session: AsyncSession = Depends(get_session)):
     if user["verification_status"] == "verified":
         raise HTTPException(status_code=400, detail="Already verified")

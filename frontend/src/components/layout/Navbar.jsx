@@ -11,10 +11,8 @@ import axios from "axios";
 import { Bell, Heart, Menu, Search, LayoutDashboard, Store, Settings, ShieldCheck, LogOut } from "lucide-react";
 import { useAuth, API } from "../../App";
 import Logo from "../bidca/Logo";
+import Avatar from "../bidca/Avatar";
 import { Sheet, SheetContent, SheetTitle, SheetClose } from "../ui/sheet";
-
-const initials = (name) =>
-  (name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join("") || "?";
 
 const linkCls = ({ isActive }) =>
   `text-[15px] font-medium transition-colors hover:text-red ${isActive ? "text-ink" : "text-ink-2"}`;
@@ -132,16 +130,19 @@ export default function Navbar() {
                     aria-haspopup="menu"
                     aria-expanded={menuOpen}
                     aria-label="Account menu"
-                    className="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-[13px] font-bold text-white"
+                    className="flex rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                     data-testid="user-menu-button"
                   >
-                    {initials(user?.name)}
+                    <Avatar user={user} size={36} />
                   </button>
                   {menuOpen && (
                     <div role="menu" className="absolute right-0 top-12 w-60 rounded-xl border border-line bg-white p-1.5 shadow-lg" data-testid="user-menu">
-                      <div className="border-b border-line px-3 pb-2.5 pt-2">
-                        <div className="truncate text-sm font-semibold">{user?.name}</div>
-                        <div className="truncate text-xs text-ink-3">{user?.email}</div>
+                      <div className="flex items-center gap-3 border-b border-line px-3 pb-2.5 pt-2">
+                        <Avatar user={user} size={36} />
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-semibold" data-testid="user-menu-name">{user?.display_name || user?.full_name}</div>
+                          <div className="truncate text-xs text-ink-3">{user?.email}</div>
+                        </div>
                       </div>
                       <div className="py-1.5">
                         {menuItems.map(({ to, label, icon: Icon }) => (

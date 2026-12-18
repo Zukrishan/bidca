@@ -30,6 +30,19 @@ def to_dict(obj, *, exclude: Iterable[str] = ()) -> dict:
     return out
 
 
+def public_name(user) -> str:
+    """The name other users see: the chosen display name, else the full name. Takes a User row or a user dict."""
+    get = user.get if isinstance(user, dict) else (lambda k, d=None: getattr(user, k, d))
+    return (get("display_name") or "").strip() or get("full_name") or ""
+
+
+def user_payload(row) -> dict:
+    """The signed-in user's own record: everything except the password hash, plus onboarding_completed."""
+    d = to_dict(row, exclude=("password_hash",))
+    d["onboarding_completed"] = row.onboarding_completed_at is not None
+    return d
+
+
 def mask_name(name: str) -> str:
     name = name or ""
     return name[:1] + "***" + name[-1:] if len(name) > 2 else "***"

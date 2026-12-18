@@ -12,7 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.pg import get_session
 from app.models import Listing, Bid, Watchlist, User, Report
 from app.serialize import to_dict, to_dicts, listing_dict, mask_name
-from app.deps import get_current_user, get_optional_user
+from app.deps import get_current_user, get_optional_user, get_verified_user
+from app.serialize import public_name
 from app.constants import (
     calculate_positive_percentage, get_bid_increment, CATEGORIES, EXCHANGE_METHODS, LISTING_TITLE_MAX,
     LISTING_DESCRIPTION_MAX, LISTING_MAX_IMAGES, listing_monthly_limit, all_category_fields, validate_attributes,
@@ -241,7 +242,7 @@ def _normalize_pricing(listing_type: str, starting, reserve, bin_price):
 
 async def _seller_snapshot(session: AsyncSession, user: dict) -> dict:
     return dict(
-        seller_name=user["full_name"],
+        seller_name=public_name(user),
         seller_city=user["city"],
         seller_verified=(await reputation(session, user["_id"]))["verified"],  # computed: 2+ completed transactions
         seller_rating=user.get("seller_rating", 0),
@@ -252,7 +253,7 @@ async def _seller_snapshot(session: AsyncSession, user: dict) -> dict:
 
 # Listings/Auctions
 @router.post("/listings", status_code=201)
-async def create_listing(listing: AuctionCreate, user: dict = Depends(get_current_user),
+async def create_listing(listing: AuctionCreate, user: dict = Depends(get_verified_user),
                          session: AsyncSession = Depends(get_session)):
     clean = _clean_full(title=listing.title, category=listing.category, subcategory=listing.subcategory,
                         description=listing.description, city=listing.city, images=listing.images,
@@ -378,7 +379,7 @@ async def _load_owned(session: AsyncSession, listing_id: str, user: dict) -> Lis
 
 
 @router.post("/listings/{listing_id}/submit")
-async def submit_draft(listing_id: str, user: dict = Depends(get_current_user),
+async def submit_draft(listing_id: str, user: dict = Depends(get_verified_user),
                        session: AsyncSession = Depends(get_session)):
     """Turn a draft into a real listing: full validation, monthly limit, duplicate check, then 'pending'."""
     try:
@@ -744,7 +745,7 @@ async def get_listing(listing_id: str, request: Request, session: AsyncSession =
         rep = await reputation(session, seller.id)
         listing["seller_verified"] = rep["verified"]
         listing["seller_info"] = {
-            "full_name": seller.full_name,
+            "full_name": public_name(seller),
             "city": seller.city,
             "seller_rating": seller.seller_rating or 0,
             "total_ratings": seller.total_ratings or 0,
@@ -763,7 +764,7 @@ async def get_listing(listing_id: str, request: Request, session: AsyncSession =
 
 # Relist Item
 @router.post("/listings/{listing_id}/relist")
-async def relist_item(listing_id: str, duration_days: int = 7, user: dict = Depends(get_current_user),
+async def relist_item(listing_id: str, duration_days: int = 7, user: dict = Depends(get_verified_user),
                       session: AsyncSession = Depends(get_session)):
     listing = await session.get(Listing, listing_id)
     if not listing:
@@ -797,7 +798,7 @@ async def relist_item(listing_id: str, duration_days: int = 7, user: dict = Depe
 
 # Reporting
 @router.post("/listings/{listing_id}/report")
-async def report_listing(listing_id: str, report: ReportCreate, user: dict = Depends(get_current_user),
+async def report_listing(listing_id: str, report: ReportCreate, user: dict = Depends(get_verified_user),
                          session: AsyncSession = Depends(get_session)):
     listing = await session.get(Listing, listing_id)
     if not listing:

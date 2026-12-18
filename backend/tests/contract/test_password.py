@@ -26,7 +26,7 @@ def mails_for(email):
             m = json.loads(f.read_text())
         except ValueError:
             continue
-        if m["to"].lower() == email.lower():
+        if m["to"].lower() == email.lower() and not m["subject"].startswith("Confirm your BidCa email"):  # sign-up confirmation mail is tested in test_spec_auth
             out.append(m)
     return out
 
