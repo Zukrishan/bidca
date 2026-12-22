@@ -112,7 +112,8 @@ export default function Navbar() {
         {/* Desktop */}
         <div className="mx-auto hidden max-w-[1280px] items-center gap-8 px-8 py-4 md:flex">
           <Logo height={40} />
-          <SearchBox value={q} onChange={setQ} onSubmit={submit} className="min-w-0 flex-1" />
+          {/* The home page has its own big search in the hero; one search on screen is enough. */}
+          {location.pathname === "/" ? <div className="flex-1" /> : <SearchBox value={q} onChange={setQ} onSubmit={submit} className="min-w-0 flex-1" />}
           <nav aria-label="Main" className="flex items-center gap-6">
             <NavLink to="/auctions" className={linkCls}>Browse</NavLink>
             <NavLink to="/how-it-works" className={linkCls}>How it works</NavLink>
