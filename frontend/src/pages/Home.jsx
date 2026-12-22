@@ -5,12 +5,11 @@ import { API } from "../App";
 import Navbar from "../components/layout/Navbar";
 import Footer from "../components/layout/Footer";
 import LotCard from "../components/bidca/LotCard";
-import Countdown from "../components/bidca/Countdown";
-import Price from "../components/bidca/Price";
 import Section from "../components/bidca/Section";
 import EmptyState from "../components/bidca/EmptyState";
 import { withId, GridSkeleton, InlineError } from "../components/bidca/HomeParts";
-import { HeroVisual, TrustStrip, Regions, LaunchPanel, Reveal } from "../components/bidca/HomeSections";
+import { TrustStrip, Regions, LaunchPanel, Reveal } from "../components/bidca/HomeSections";
+import BentoHero, { HERO_LOTS } from "../components/bidca/BentoHero";
 import { CATEGORY_PHOTOS } from "../lib/photos";
 
 const STEPS = [
@@ -31,66 +30,19 @@ function useFetch(url) {
   return { ...state, reload: load };
 }
 
-function Hero({ featured, keywords }) {
-  const lot = featured && withId(featured);
-  return (
-    <section className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-10 px-5 pb-12 pt-10 sm:gap-14 sm:px-8 sm:pb-14 sm:pt-[72px]">
-      <div className="hero-rise min-w-0 flex-[1_1_480px]">
-        <p className="mb-5 text-[13px] font-semibold uppercase tracking-[0.14em] text-red">British Columbia's auction house</p>
-        <h1 className="m-0 font-display text-[44px] font-extrabold leading-[0.98] tracking-[-0.035em] text-ink sm:text-[76px]">Bid local.<br />Win something good.</h1>
-        <p className="mt-6 max-w-[520px] text-[17px] leading-[1.55] text-ink-2 sm:text-[19px]">Guitars from Kelowna, cameras from Burnaby, a walnut armchair from down the road. Set your max bid once and BidCa bids for you, one increment at a time.</p>
-        <div className="mt-8 flex flex-wrap gap-3">
-          <Link to="/auctions" className="rounded-full bg-ink px-7 py-[15px] text-base font-semibold text-white hover:bg-ink/85 hover:text-white">Browse auctions</Link>
-          <Link to="/how-it-works" className="rounded-full border border-line-strong px-6 py-[15px] text-base font-semibold text-ink hover:bg-wash">How bidding works</Link>
-        </div>
-        {keywords.length > 0 && (
-          <div className="mt-9 flex flex-wrap items-center gap-2 text-sm">
-            <span className="mr-1 text-ink-3">Popular</span>
-            {keywords.slice(0, 6).map((k) => (
-              <Link key={k} to={`/auctions?q=${encodeURIComponent(k)}`} className="rounded-full bg-wash px-3.5 py-[7px] text-ink hover:text-red">{k}</Link>
-            ))}
-          </div>
-        )}
-      </div>
-      <div className="hero-rise min-w-0 flex-[1_1_380px]">
-        {lot ? (
-          <Link to={`/auctions/${lot._id}`} className="group block text-ink hover:text-ink" data-testid="hero-featured">
-            <div className="relative aspect-[4/4.4] overflow-hidden rounded-[20px] bg-wash">
-              {lot.images?.[0] && <img src={lot.images[0]} alt={lot.title} className="h-full w-full object-cover" />}
-              <div className="absolute left-4 top-4 flex items-center gap-2 rounded-full bg-white px-3 py-[7px] text-[13px] font-semibold">
-                <span className="h-2 w-2 rounded-full bg-red" />Live · {lot.bid_count || 0} {lot.bid_count === 1 ? "bid" : "bids"}
-              </div>
-              <div className="absolute inset-x-4 bottom-4 flex items-end justify-between gap-4 rounded-[14px] bg-white/95 px-5 py-[18px]">
-                <div className="min-w-0">
-                  <div className="text-[13px] text-ink-3">Featured lot{lot.city ? ` · ${lot.city}` : ""}</div>
-                  <div className="mt-1 line-clamp-2 font-display text-lg font-bold sm:text-[22px]">{lot.title}</div>
-                </div>
-                <div className="whitespace-nowrap text-right">
-                  <div className="text-xs text-ink-3">Current bid</div>
-                  <Price amount={lot.current_bid || lot.starting_bid || 0} size="lg" />
-                  <div><Countdown endTime={lot.end_time} className="text-[13px]" /></div>
-                </div>
-              </div>
-            </div>
-          </Link>
-        ) : (
-          <HeroVisual />
-        )}
-      </div>
-    </section>
-  );
-}
-
 export default function Home() {
-  const featured = useFetch("/listings/featured");
-  const ending = useFetch("/listings/ending-soon");
+  const live = useFetch("/listings?sort=ending_soonest&limit=16");
+  // "Ending soon": the live auctions closing first (however far off), after the ones already in the hero.
+  const ending = live;
   const popular = useFetch("/listings?sort=most_bids&limit=6");
   const cats = useFetch("/categories");
   const kw = useFetch("/popular-keywords");
   const fixed = useFetch("/listings?listing_type=fixed_price&sort=newly_listed&limit=8");
 
   const categories = cats.data?.categories ? Object.entries(cats.data.categories) : [];
-  const endingList = (ending.data?.listings || []).slice(0, 4);
+  const liveLots = live.data?.listings || [];
+  const heroIds = new Set(liveLots.slice(0, HERO_LOTS).map((l) => l._id));
+  const endingList = liveLots.filter((l) => l.listing_type !== "fixed_price" && !heroIds.has(l._id)).slice(0, 4);
   const popularList = popular.data?.listings || [];
   const fixedList = fixed.data?.listings || [];
   const nothingLive = !ending.loading && !popular.loading && !ending.error && !popular.error
@@ -100,7 +52,12 @@ export default function Home() {
     <div className="min-h-screen bg-white text-ink" data-testid="home-page">
       <Navbar />
       <main>
-        <Hero featured={featured.data?.listings?.[0]} keywords={kw.data?.keywords || []} />
+        <BentoHero
+          lots={liveLots.slice(0, HERO_LOTS)}
+          total={live.data?.total || 0}
+          loading={live.loading}
+          keywords={kw.data?.keywords || []}
+        />
         <TrustStrip />
 
         <div className="mx-auto max-w-[1280px] px-5 pb-12 pt-14 sm:px-8 sm:pb-16 sm:pt-[72px]">
@@ -139,7 +96,7 @@ export default function Home() {
             <div className="mx-auto max-w-[1280px] px-5 py-12 sm:px-8 sm:py-14">
               <Section title="Ending soon" to="/auctions?sort=ending_soonest">
                 {ending.error ? <InlineError onRetry={ending.reload} /> : ending.loading ? <GridSkeleton /> : endingList.length === 0 ? (
-                  <EmptyState title="Nothing ending in the next few hours" description="Check back soon, or browse everything that is live." action={<Link to="/auctions" className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-white hover:text-white">Browse auctions</Link>} />
+                  <EmptyState title="No other auctions running right now" description="Check back soon, or browse everything that is listed." action={<Link to="/auctions" className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-white hover:text-white">Browse auctions</Link>} />
                 ) : (
                   <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-6 lg:grid-cols-4">
                     {endingList.map((l) => <LotCard key={l._id} listing={withId(l)} />)}

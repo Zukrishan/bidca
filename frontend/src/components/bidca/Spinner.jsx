@@ -1,11 +1,22 @@
 /**
- * Spinner - ink ring spinner.
- * Props: size (px, default 24), className, fullPage (bool; centres it in a min-h-screen white page).
+ * Spinner - ink ring spinner, or the BidCa page loader.
+ * Props: size (px, default 24), className,
+ *        fullPage (bool; the BidCa loader: logo with a red bar sweeping under it, covering the page),
+ *        inline (with fullPage: sits in the page flow under the navbar, bar only, no second logo).
+ * The loader's styles live in public/index.html, where the same loader shows before the app starts.
  */
 import React from "react";
 
-export default function Spinner({ size = 24, className = "", fullPage = false }) {
-  const ring = (
+export default function Spinner({ size = 24, className = "", fullPage = false, inline = false }) {
+  if (fullPage) {
+    return (
+      <div className={`boot ${inline ? "boot--inline" : ""} ${className}`} role="status" aria-label="Loading">
+        {!inline && <img src="/logo_bidca.png" alt="BidCa.ca" />}
+        <div className="boot-bar" />
+      </div>
+    );
+  }
+  return (
     <span
       role="status"
       aria-label="Loading"
@@ -13,6 +24,4 @@ export default function Spinner({ size = 24, className = "", fullPage = false })
       className={`inline-block animate-spin rounded-full border-2 border-line-strong border-t-ink ${className}`}
     />
   );
-  if (!fullPage) return ring;
-  return <div className="flex min-h-screen items-center justify-center bg-white">{ring}</div>;
 }

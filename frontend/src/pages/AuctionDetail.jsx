@@ -124,7 +124,7 @@ export default function AuctionDetail() {
 
   const bidderCount = useMemo(() => new Set((listing?.bid_history || []).map((b) => b.bidder_name)).size, [listing]);
 
-  if (loading) return <div className="min-h-screen bg-white"><Navbar /><Spinner fullPage /></div>;
+  if (loading) return <div className="min-h-screen bg-white"><Navbar /><Spinner fullPage inline /></div>;
   if (notFound || error || !listing) {
     return (
       <div className="min-h-screen bg-white"><Navbar />

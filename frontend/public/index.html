@@ -30,9 +30,21 @@
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" />
         <link rel="preload" as="image" href="%PUBLIC_URL%/logo_bidca.png" />
         <script>window.addEventListener("error",function(e){if(e.error instanceof DOMException&&e.error.name==="DataCloneError"&&e.message&&e.message.includes("PerformanceServerTiming")){e.stopImmediatePropagation();e.preventDefault()}},true);</script>
+        <style>
+            /* BidCa page loader: shown in #root until React draws the page, and reused by the app
+               (Spinner fullPage, route changes). Fades in after 150ms so fast loads never flash it. */
+            .boot{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:#fff;animation:boot-in .3s ease .15s both}
+            .boot--inline{position:static;inset:auto;min-height:60vh;background:transparent}
+            .boot img{display:block;height:46px;width:auto}
+            .boot-bar{position:relative;width:132px;height:3px;border-radius:3px;background:#eeeeec;overflow:hidden}
+            .boot-bar::after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;border-radius:3px;background:#E31B23;animation:boot-sweep 1.1s cubic-bezier(.4,0,.2,1) infinite}
+            @keyframes boot-sweep{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+            @keyframes boot-in{from{opacity:0}to{opacity:1}}
+            @media (prefers-reduced-motion: reduce){.boot{animation:none}.boot-bar::after{animation:none;width:100%;opacity:.5}}
+        </style>
     </head>
     <body>
         <noscript>BidCa needs JavaScript to run. Please turn it on and reload the page.</noscript>
-        <div id="root"></div>
+        <div id="root"><div class="boot" role="status" aria-label="Loading BidCa"><img src="%PUBLIC_URL%/logo_bidca.png" alt="BidCa.ca" /><div class="boot-bar"></div></div></div>
     </body>
 </html>

@@ -682,6 +682,31 @@ async def get_ending_soon(session: AsyncSession = Depends(get_session)):
     return {"listings": [_public(d) for d in to_dicts(rows)]}
 
 
+@router.get("/listings/recent-bids")
+async def get_recent_bids(limit: int = 10, session: AsyncSession = Depends(get_session)):
+    """The latest bid on each of the most recently bid-on live auctions, for the home page feed.
+    One row per lot, so the feed moves across items. Amount, lot and time only:
+    who bid is never shown (bid history stays private)."""
+    limit = max(1, min(limit, 20))
+    rows = (await session.execute(
+        select(Bid.id, Bid.amount, Bid.created_at, Listing.id, Listing.title, Listing.city, Listing.images)
+        .join(Listing, Listing.id == Bid.listing_id)
+        .where(Listing.status == "active", Listing.listing_type.in_(["auction", "auction_bin"]))
+        .order_by(Bid.created_at.desc())
+        .limit(limit * 8)
+    )).all()
+    seen, bids = set(), []
+    for bid_id, amount, created_at, listing_id, title, city, images in rows:
+        if listing_id in seen:
+            continue
+        seen.add(listing_id)
+        bids.append({"id": bid_id, "amount": float(amount), "created_at": created_at.isoformat(),
+                     "listing_id": listing_id, "title": title, "city": city, "image": (images or [None])[0]})
+        if len(bids) == limit:
+            break
+    return {"bids": bids}
+
+
 @router.get("/listings/{listing_id}")
 async def get_listing(listing_id: str, request: Request, session: AsyncSession = Depends(get_session)):
     user = await get_optional_user(request)
