@@ -178,11 +178,7 @@ function RouteTitle() {
 }
 
 function PageFallback() {
-  return (
-    <div className="flex min-h-[60vh] items-center justify-center" role="status" aria-label="Loading">
-      <Spinner />
-    </div>
-  );
+  return <Spinner fullPage />;
 }
 
 // App Component

@@ -1,6 +1,7 @@
 /**
  * Formatting helpers shared across pages.
- * - timeLeft(endTime, now?) -> { ended, ms, urgent, text } ; text like "1d 06:42:10", "00:42:18", "Ended"
+ * - timeLeft(endTime, now?) -> { ended, ms, urgent, text, short } ; text like "1d 06:42:10", "00:42:18", "Ended";
+ *   short is easier to read at a glance: "2d 23h", "23h 55m", "54m 12s", "Ended"
  * - formatDate(iso, opts?) -> "Dec 14, 2026"; formatDate(iso, { time: true }) adds "6:11 PM"
  * - formatRelative(iso) -> "just now" | "5m ago" | "2h ago" | "3d ago" | "Dec 14"
  * - maskName("Olivia Johnson") -> "O***n"
@@ -12,16 +13,17 @@ const pad = (n) => String(n).padStart(2, "0");
 
 export function timeLeft(endTime, now = Date.now()) {
   const end = endTime ? new Date(endTime).getTime() : NaN;
-  if (Number.isNaN(end)) return { ended: false, ms: 0, urgent: false, text: "" };
+  if (Number.isNaN(end)) return { ended: false, ms: 0, urgent: false, text: "", short: "" };
   const ms = end - now;
-  if (ms <= 0) return { ended: true, ms: 0, urgent: false, text: "Ended" };
+  if (ms <= 0) return { ended: true, ms: 0, urgent: false, text: "Ended", short: "Ended" };
   const total = Math.floor(ms / 1000);
   const d = Math.floor(total / 86400);
   const h = Math.floor((total % 86400) / 3600);
   const m = Math.floor((total % 3600) / 60);
   const s = total % 60;
   const clock = `${pad(h)}:${pad(m)}:${pad(s)}`;
-  return { ended: false, ms, urgent: ms < 3600 * 1000, text: d > 0 ? `${d}d ${clock}` : clock };
+  const short = d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${pad(m)}m` : `${m}m ${pad(s)}s`;
+  return { ended: false, ms, urgent: ms < 3600 * 1000, text: d > 0 ? `${d}d ${clock}` : clock, short };
 }
 
 export function formatDate(iso, { time = false } = {}) {
