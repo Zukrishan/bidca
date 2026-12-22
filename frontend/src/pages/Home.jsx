@@ -9,7 +9,7 @@ import Section from "../components/bidca/Section";
 import EmptyState from "../components/bidca/EmptyState";
 import { withId, GridSkeleton, InlineError } from "../components/bidca/HomeParts";
 import { TrustStrip, Regions, LaunchPanel, Reveal } from "../components/bidca/HomeSections";
-import BentoHero, { HERO_LOTS } from "../components/bidca/BentoHero";
+import WallHero from "../components/bidca/WallHero";
 import { CATEGORY_PHOTOS } from "../lib/photos";
 
 const STEPS = [
@@ -32,7 +32,7 @@ function useFetch(url) {
 
 export default function Home() {
   const live = useFetch("/listings?sort=ending_soonest&limit=16");
-  // "Ending soon": the live auctions closing first (however far off), after the ones already in the hero.
+  // "Ending soon": the live auctions closing first, however far off that is.
   const ending = live;
   const popular = useFetch("/listings?sort=most_bids&limit=6");
   const cats = useFetch("/categories");
@@ -40,9 +40,8 @@ export default function Home() {
   const fixed = useFetch("/listings?listing_type=fixed_price&sort=newly_listed&limit=8");
 
   const categories = cats.data?.categories ? Object.entries(cats.data.categories) : [];
-  const liveLots = live.data?.listings || [];
-  const heroIds = new Set(liveLots.slice(0, HERO_LOTS).map((l) => l._id));
-  const endingList = liveLots.filter((l) => l.listing_type !== "fixed_price" && !heroIds.has(l._id)).slice(0, 4);
+  const allLive = live.data?.listings || [];
+  const endingList = allLive.filter((l) => l.listing_type !== "fixed_price").slice(0, 4);
   const popularList = popular.data?.listings || [];
   const fixedList = fixed.data?.listings || [];
   const nothingLive = !ending.loading && !popular.loading && !ending.error && !popular.error
@@ -52,12 +51,7 @@ export default function Home() {
     <div className="min-h-screen bg-white text-ink" data-testid="home-page">
       <Navbar />
       <main>
-        <BentoHero
-          lots={liveLots.slice(0, HERO_LOTS)}
-          total={live.data?.total || 0}
-          loading={live.loading}
-          keywords={kw.data?.keywords || []}
-        />
+        <WallHero lots={allLive} total={live.data?.total || 0} loading={live.loading} keywords={kw.data?.keywords || []} />
         <TrustStrip />
 
         <div className="mx-auto max-w-[1280px] px-5 pb-12 pt-14 sm:px-8 sm:pb-16 sm:pt-[72px]">
@@ -96,7 +90,7 @@ export default function Home() {
             <div className="mx-auto max-w-[1280px] px-5 py-12 sm:px-8 sm:py-14">
               <Section title="Ending soon" to="/auctions?sort=ending_soonest">
                 {ending.error ? <InlineError onRetry={ending.reload} /> : ending.loading ? <GridSkeleton /> : endingList.length === 0 ? (
-                  <EmptyState title="No other auctions running right now" description="Check back soon, or browse everything that is listed." action={<Link to="/auctions" className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-white hover:text-white">Browse auctions</Link>} />
+                  <EmptyState title="No auctions running right now" description="Check back soon, or browse everything that is listed." action={<Link to="/auctions" className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-white hover:text-white">Browse auctions</Link>} />
                 ) : (
                   <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-6 lg:grid-cols-4">
                     {endingList.map((l) => <LotCard key={l._id} listing={withId(l)} />)}
