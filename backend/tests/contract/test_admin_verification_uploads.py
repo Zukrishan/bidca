@@ -34,6 +34,7 @@ ADMIN_ROUTES = [
     ("get", "/api/admin/verifications", None),
     ("put", f"/api/admin/verifications/{ZERO}?status=approved", None),
     ("get", "/api/admin/reports", None),
+    ("put", "/api/admin/landing", {"style": "red"}),
 ]
 
 
@@ -309,3 +310,18 @@ def test_private_upload_not_found_and_bad_name(admin):
     assert admin.get("/api/uploads/private/" + "a" * 32 + ".png").status_code == 404
     assert admin.get("/api/uploads/private/" + "a" * 50 + ".png").status_code == 404
     assert admin.get("/api/uploads/private/bad-name.png").status_code == 404
+
+
+# ---------------- landing page style ----------------
+
+def test_landing_style_is_public_and_set_by_admin(admin, anon):
+    before = anon.get("/api/site/landing").json()["style"]
+    try:
+        for style in ("stage", "coast", "red"):
+            r = admin.put("/api/admin/landing", json={"style": style})
+            assert r.status_code == 200 and r.json() == {"style": style}
+            assert anon.get("/api/site/landing").json() == {"style": style}
+        assert admin.put("/api/admin/landing", json={"style": "neon"}).status_code == 422
+        assert anon.get("/api/site/landing").json() == {"style": "red"}
+    finally:
+        admin.put("/api/admin/landing", json={"style": before})

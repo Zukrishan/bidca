@@ -11,11 +11,12 @@ import jwt
 
 from app.config import logger, JWT_ALGORITHM, get_jwt_secret
 from sqlalchemy import select, func, update, delete, or_
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, Field
 from app.pg import get_session
-from app.models import User, Listing, Bid, Transaction, Verification, Report
+from app.models import User, Listing, Bid, Transaction, Verification, Report, SiteSetting
 from app.reputation import reputations
 from app.serialize import to_dict, to_dicts
 from app.security import hash_password, verify_password, create_access_token, create_refresh_token
@@ -333,3 +334,28 @@ async def admin_handle_report(report_id: str, body: ReportAction, admin: dict = 
     if notify:
         await create_notification(notify[0], "listing_status", notify[1], notify[2])
     return {"message": "Report handled", "status": report.status, "resolution": report.resolution}
+
+
+# Landing page style: the first screen of the home page, chosen by an admin
+LANDING_KEY = "landing_style"
+LANDING_DEFAULT = "red"
+
+
+class LandingUpdate(BaseModel):
+    style: Literal["red", "stage", "coast"]
+
+
+@router.get("/site/landing")
+async def get_landing(session: AsyncSession = Depends(get_session)):
+    row = await session.get(SiteSetting, LANDING_KEY)
+    return {"style": row.value if row else LANDING_DEFAULT}
+
+
+@router.put("/admin/landing")
+async def set_landing(data: LandingUpdate, admin: dict = Depends(require_admin),
+                      session: AsyncSession = Depends(get_session)):
+    values = {"value": data.style, "updated_by": admin["_id"], "updated_at": datetime.now(timezone.utc)}
+    await session.execute(insert(SiteSetting).values(key=LANDING_KEY, **values)
+                          .on_conflict_do_update(index_elements=[SiteSetting.key], set_=values))
+    await session.commit()
+    return {"style": data.style}

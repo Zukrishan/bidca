@@ -11,6 +11,7 @@ import Spinner from "../components/bidca/Spinner";
 import StatusPill from "../components/bidca/StatusPill";
 import { VerifiedBadge, IdCheckedBadge, TierBadge } from "../components/bidca/Reputation";
 import { formatRelative, formatDate } from "../lib/format";
+import { LANDING_STYLES, rememberLanding } from "../lib/landing";
 
 const origin = () => API.replace(/\/api$/, "");
 const errMsg = (e) => formatApiErrorDetail(e.response?.data?.detail) || "Something went wrong";
@@ -441,6 +442,61 @@ function Overview({ stats, ask, onChanged, goto }) {
   );
 }
 
+/* ---------- landing page ---------- */
+/** Small picture of each first screen, made from the photos the real ones use. */
+function LandingThumb({ style }) {
+  const line = (w, c = "bg-white") => <span className={`block h-2.5 rounded-full ${c}`} style={{ width: w }} />;
+  if (style === "red") return (
+    <div className="relative h-full bg-[#E31B23] p-5"><div className="flex w-2/5 flex-col gap-2 pt-6">{line("100%")}{line("70%")}<span className="mt-2 h-5 rounded-md bg-[#FFF6F2]" /></div>
+      <img src="/cutouts/bike.webp" alt="" className="absolute bottom-3 right-3 w-[48%]" /></div>
+  );
+  if (style === "stage") return (
+    <div className="flex h-full flex-col gap-3 bg-[#1C0A0D] p-5">{line("45%", "bg-[#FFF3EF]")}
+      <div className="grid min-h-0 flex-1 grid-cols-[3fr_2fr] overflow-hidden rounded-lg bg-[#32141A]"><img src="/images/categories/musical-instruments.jpg" alt="" className="h-full min-h-0 w-full object-cover" /><div className="flex flex-col justify-end gap-2 p-3">{line("60%", "bg-[#FFF3EF]")}<span className="h-4 rounded-md bg-[#E31B23]" /></div></div></div>
+  );
+  return (
+    <div className="grid h-full grid-cols-2 grid-rows-[minmax(0,1fr)] bg-[#0F3D36]"><div className="flex flex-col justify-center gap-2 p-5">{line("100%")}{line("65%")}<span className="mt-2 h-5 rounded-md bg-[#FFF6F2]" /></div>
+      <img src="/images/hero-false-creek.jpg" alt="" className="h-full w-full object-cover" /></div>
+  );
+}
+
+function LandingPanel() {
+  const [state, reload] = useLoad(async () => (await axios.get(`${API}/site/landing`)).data, []);
+  const [busy, setBusy] = useState("");
+  const use = async (s) => {
+    setBusy(s.key);
+    try {
+      await axios.put(`${API}/admin/landing`, { style: s.key });
+      rememberLanding(s.key);
+      await reload();
+      toast.success(`Visitors now see "${s.name}"`);
+    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(""); }
+  };
+  return (
+    <Async state={state} retry={reload}>
+      <p className="mb-6 mt-0 max-w-[640px] text-[16px] text-ink-2">Choose what visitors see first on the home page. Change it whenever you like, for a season or a special sale. Your listings and everything else stay the same.</p>
+      <ul className="m-0 grid list-none gap-5 p-0 md:grid-cols-2 xl:grid-cols-3">
+        {LANDING_STYLES.map((s) => {
+          const live = state.data?.style === s.key;
+          return (
+            <li key={s.key} className={`flex flex-col overflow-hidden rounded-2xl bg-card ${live ? "outline outline-[3px] outline-red" : ""}`} data-testid={`landing-${s.key}`}>
+              <div className="h-[200px]" aria-hidden="true"><LandingThumb style={s.key} /></div>
+              <div className="flex flex-1 flex-col p-5">
+                <div className="flex items-center justify-between gap-3"><h2 className="type-small m-0">{s.name}</h2>{live && <span className="rounded-full bg-ok-bg px-3 py-1 text-[14px] font-semibold text-ok-fg">Live now</span>}</div>
+                <p className="mb-5 mt-1.5 text-[15px] leading-[1.45] text-ink-2">{s.text}</p>
+                <div className="mt-auto flex gap-2.5">
+                  <Link to={`/?landing=${s.key}`} className={`${btnOutline} inline-flex items-center text-ink hover:text-ink`} data-testid={`preview-${s.key}`}>Preview</Link>
+                  {!live && <button type="button" onClick={() => use(s)} disabled={Boolean(busy)} className={btnDark} data-testid={`use-${s.key}`}>{busy === s.key ? "Saving..." : "Use this style"}</button>}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </Async>
+  );
+}
+
 export default function AdminPanel() {
   const [params, setParams] = useSearchParams();
   const raw = params.get("section");
@@ -459,6 +515,7 @@ export default function AdminPanel() {
       {section === "verifications" && <VerificationsPanel ask={ask} onChanged={reloadStats} />}
       {section === "reports" && <ReportsPanel ask={ask} onChanged={reloadStats} />}
       {section === "users" && <UsersPanel ask={ask} />}
+      {section === "landing" && <LandingPanel />}
       <ConfirmDialog confirm={confirm} onCancel={closeConfirm} />
     </AdminShell>
   );

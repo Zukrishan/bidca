@@ -4,6 +4,7 @@
  * tabbing into the stage holds it, and the pause button or choosing a lot stops it. Nothing moves with reduced motion.
  * From 1700px wide the strip becomes a column on the right, so the photo keeps its shape.
  * With nothing live the stage shows False Creek and invites the visitor to sell.
+ * With `first` it is the first screen of the "On stage" landing style: page heading, less space around it.
  * Props: lots (up to 5, soonest to close first, prices already live), total (live lot count), loading.
  */
 import React, { useEffect, useState } from "react";
@@ -17,7 +18,7 @@ import { LotPhoto, LotStatus } from "./LotCard";
 import { formatPrice, formatRelative, lotFacts } from "../../lib/format";
 import { HERO_PHOTO } from "../../lib/photos";
 
-const STAGE = "grid overflow-hidden rounded-2xl bg-card lg:h-[min(580px,calc(100vh-342px))] lg:min-h-[464px] lg:grid-cols-[minmax(0,1fr)_minmax(400px,32%)] lg:grid-rows-[minmax(0,1fr)] min-[1700px]:h-[clamp(560px,calc(100vh-255px),860px)] min-[1700px]:grid-cols-[minmax(0,1fr)_430px]";
+const STAGE = "grid overflow-hidden rounded-2xl bg-card lg:h-[min(var(--stage-max,580px),calc(100vh-342px))] lg:min-h-[464px] lg:grid-cols-[minmax(0,1fr)_minmax(400px,32%)] lg:grid-rows-[minmax(0,1fr)] min-[1700px]:h-[clamp(560px,calc(100vh-var(--stage-off,255px)),860px)] min-[1700px]:grid-cols-[minmax(0,1fr)_430px]";
 const PHOTO = "h-[64vw] max-h-[420px] lg:h-full lg:max-h-none";
 const BTN = "flex min-h-[52px] items-center justify-center rounded-md px-5 text-center text-[17px] font-bold";
 
@@ -116,7 +117,7 @@ function StripItem({ lot, on, order, auto, onPick, onDone }) {
   );
 }
 
-export default function LiveStage({ lots, total = 0, loading = false }) {
+export default function LiveStage({ lots, total = 0, loading = false, first = false }) {
   const [picked, setPicked] = useState(null);
   const [auto, setAuto] = useState(true);
   const [hover, setHover] = useState(false);
@@ -126,9 +127,9 @@ export default function LiveStage({ lots, total = 0, loading = false }) {
   const Icon = auto ? Pause : Play;
   return (
     <section data-testid="stage-section">
-      <div className="wrap py-14 sm:py-20">
+      <div className={first ? "wrap pb-8 pt-7 sm:pb-10" : "wrap py-14 sm:py-20"} style={first ? { "--stage-off": "275px" } : undefined}>
         <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-10 gap-y-3">
-          <h2 className="type-page m-0">Ending soon</h2>
+          {first ? <h1 className="m-0 text-[clamp(42px,min(5.4vw,9vh),100px)] font-extrabold leading-[1.02] tracking-[-0.04em]">The bidding is open</h1> : <h2 className="type-page m-0">Ending soon</h2>}
           {total > 0 && <Link to="/auctions" className="text-[17px] font-semibold text-ink underline decoration-1 underline-offset-4 hover:text-ink hover:decoration-2">See all {total} lots</Link>}
         </div>
         <div className={`${hover || focus ? "stage-hold" : ""} ${lots.length > 1 ? "min-[1700px]:grid min-[1700px]:grid-cols-[minmax(0,1fr)_330px] min-[1700px]:gap-3" : ""}`} data-testid="stage-area"
