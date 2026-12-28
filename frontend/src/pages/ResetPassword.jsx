@@ -35,7 +35,7 @@ export default function ResetPassword() {
   if (done) {
     return (
       <AuthLayout title="Set a new password">
-        <div role="status" className="rounded-[14px] bg-ok-bg p-4 text-sm leading-relaxed text-ok-fg">
+        <div role="status" className="rounded-lg bg-ok-bg p-4 text-sm leading-relaxed text-ok-fg">
           <strong>Password has been reset.</strong> Sign in with your new password.
         </div>
         <Link to="/login" className={`${PRIMARY_BTN} mt-5`}>Sign in</Link>

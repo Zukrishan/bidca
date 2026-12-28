@@ -47,7 +47,7 @@ export default function ForgotPassword() {
           </form>
         </>
       ) : (
-        <div role="status" className="flex items-start gap-3 rounded-[14px] bg-wash p-4">
+        <div role="status" className="flex items-start gap-3 rounded-lg bg-wash p-4">
           <Mail className="mt-0.5 h-[22px] w-[22px] flex-none" strokeWidth={1.7} aria-hidden="true" />
           <div className="text-sm leading-relaxed">
             <strong>Check your inbox</strong>

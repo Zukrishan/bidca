@@ -1,8 +1,9 @@
 /**
  * Navbar - site header (default export; no props). Reads auth from useAuth().
- * Desktop: BC strip, logo, search (navigates to /auctions?q=), Browse / How it works / Sell,
+ * Desktop: logo, search (navigates to /auctions?q=), Browse / How it works / Sell,
  * signed in: notifications bell (unread dot/count from GET /notifications?limit=1), watchlist, avatar menu
  * (Dashboard, Seller, Settings, Admin for role admin, Sign out); signed out: Sign in / Create account.
+ * Both layouts carry the night/light theme button.
  * Phones (< md): logo + bell + menu button opening a sheet with search and all links.
  */
 import React, { useEffect, useRef, useState } from "react";
@@ -12,14 +13,15 @@ import { Bell, Heart, Menu, Search, LayoutDashboard, Store, Settings, ShieldChec
 import { useAuth, API } from "../../App";
 import Logo from "../bidca/Logo";
 import Avatar from "../bidca/Avatar";
+import ThemeToggle from "../bidca/ThemeToggle";
 import { Sheet, SheetContent, SheetTitle, SheetClose } from "../ui/sheet";
 
 const linkCls = ({ isActive }) =>
-  `text-[15px] font-medium transition-colors hover:text-red ${isActive ? "text-ink" : "text-ink-2"}`;
+  `text-[16px] font-medium text-ink decoration-2 underline-offset-[6px] hover:text-ink hover:underline ${isActive ? "underline" : ""}`;
 
 function SearchBox({ value, onChange, onSubmit, className = "", height = "h-11" }) {
   return (
-    <form onSubmit={onSubmit} role="search" className={`flex items-center gap-2.5 rounded-full border border-[#e2e2e2] bg-[#fafafa] px-4 ${height} ${className}`}>
+    <form onSubmit={onSubmit} role="search" className={`flex items-center gap-2.5 rounded-md border border-line-strong bg-card focus-within:border-ink px-4 ${height} ${className}`}>
       <Search size={18} strokeWidth={2} className="flex-none text-ink-3" aria-hidden="true" />
       <input
         type="search"
@@ -27,7 +29,7 @@ function SearchBox({ value, onChange, onSubmit, className = "", height = "h-11" 
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder="Search guitars, cameras, watches…"
-        className="min-w-0 flex-1 border-0 bg-transparent text-[15px] outline-none placeholder:text-ink-3"
+        className="min-w-0 flex-1 border-0 bg-transparent text-[16px] outline-none placeholder:text-ink-3"
         data-testid="navbar-search"
       />
     </form>
@@ -81,7 +83,7 @@ export default function Navbar() {
   };
 
   const bell = (
-    <Link to="/notifications" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} className="relative flex text-ink hover:text-red" data-testid="nav-notifications">
+    <Link to="/notifications" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} className="relative flex text-ink hover:text-red-text" data-testid="nav-notifications">
       <Bell size={22} strokeWidth={1.75} />
       {unread > 0 && (
         <span className="absolute -right-2 -top-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red px-1 font-mono text-[10px] font-semibold leading-none text-white">
@@ -99,31 +101,23 @@ export default function Navbar() {
   ];
 
   return (
-    <header className="sticky top-0 z-50 bg-white" data-testid="navbar">
-      <div className="hidden bg-ink text-xs tracking-[0.02em] text-[#e9e9e9] md:block">
-        <div className="mx-auto flex max-w-[1280px] flex-wrap justify-center gap-x-7 gap-y-1 px-8 py-2">
-          <span>BC residents only</span><span className="text-[#8a8a8a]">·</span>
-          <span>ID-verified sellers</span><span className="text-[#8a8a8a]">·</span>
-          <span>Local pickup across the province</span>
-        </div>
-      </div>
-
+    <header className="sticky top-0 z-50 bg-bar" data-testid="navbar">
       <div className="border-b border-line">
         {/* Desktop */}
-        <div className="mx-auto hidden max-w-[1280px] items-center gap-8 px-8 py-4 md:flex">
+        <div className="hidden wrap items-center gap-8 py-4 md:flex">
           <Logo height={40} />
           {/* The home page has its own big search in the hero; one search on screen is enough. */}
           {location.pathname === "/" ? <div className="flex-1" /> : <SearchBox value={q} onChange={setQ} onSubmit={submit} className="min-w-0 flex-1" />}
-          <nav aria-label="Main" className="flex items-center gap-6">
+          <nav aria-label="Main" className="flex items-center gap-4 lg:gap-6">
             <NavLink to="/auctions" className={linkCls}>Browse</NavLink>
             <NavLink to="/how-it-works" className={linkCls}>How it works</NavLink>
             {isAuthenticated ? (
               <>
                 {bell}
-                <Link to="/watchlist" aria-label="Watchlist" className="flex text-ink hover:text-red" data-testid="nav-watchlist">
+                <Link to="/watchlist" aria-label="Watchlist" className="flex text-ink hover:text-red-text" data-testid="nav-watchlist">
                   <Heart size={22} strokeWidth={1.75} />
                 </Link>
-                <Link to="/create-listing" className="rounded-full bg-red px-5 py-[11px] text-[15px] font-semibold text-white hover:bg-red-text hover:text-white">Sell an item</Link>
+                <Link to="/create-listing" className="rounded-md bg-ink px-5 py-[11px] text-[16px] font-semibold text-on-ink hover:bg-ink-2 hover:text-on-ink">Sell an item</Link>
                 <div className="relative" ref={menuRef}>
                   <button
                     type="button"
@@ -137,7 +131,7 @@ export default function Navbar() {
                     <Avatar user={user} size={36} />
                   </button>
                   {menuOpen && (
-                    <div role="menu" className="absolute right-0 top-12 w-60 rounded-xl border border-line bg-white p-1.5 shadow-lg" data-testid="user-menu">
+                    <div role="menu" className="absolute right-0 top-12 w-60 rounded-xl border border-line bg-card p-1.5 shadow-lg" data-testid="user-menu">
                       <div className="flex items-center gap-3 border-b border-line px-3 pb-2.5 pt-2">
                         <Avatar user={user} size={36} />
                         <div className="min-w-0">
@@ -163,19 +157,22 @@ export default function Navbar() {
               </>
             ) : (
               <>
-                <Link to="/login" className="text-[15px] font-medium text-ink hover:text-red" data-testid="nav-login">Sign in</Link>
-                <Link to="/register" className="rounded-full bg-red px-5 py-[11px] text-[15px] font-semibold text-white hover:bg-red-text hover:text-white" data-testid="nav-register">Create account</Link>
+                <NavLink to="/create-listing" className={linkCls} data-testid="nav-sell">Sell an item</NavLink>
+                <Link to="/login" className="text-[16px] font-medium text-ink decoration-2 underline-offset-[6px] hover:text-ink hover:underline" data-testid="nav-login">Sign in</Link>
+                <Link to="/register" className="rounded-md bg-red px-5 py-[11px] text-[16px] font-semibold text-white hover:bg-red-deep hover:text-white" data-testid="nav-register">Create account</Link>
               </>
             )}
+            <ThemeToggle className="-ml-2" />
           </nav>
         </div>
 
         {/* Phone */}
         <div className="flex items-center justify-between px-5 py-4 md:hidden">
           <Logo height={30} />
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2">
             {isAuthenticated && bell}
-            <button type="button" onClick={() => setSheetOpen(true)} aria-label="Open menu" className="flex text-ink" data-testid="mobile-menu-button">
+            <ThemeToggle />
+            <button type="button" onClick={() => setSheetOpen(true)} aria-label="Open menu" className="flex h-11 w-9 items-center justify-end text-ink" data-testid="mobile-menu-button">
               <Menu size={24} strokeWidth={1.75} />
             </button>
           </div>
@@ -183,7 +180,7 @@ export default function Navbar() {
       </div>
 
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent side="right" className="w-[85vw] max-w-sm overflow-y-auto bg-white p-0">
+        <SheetContent side="right" className="w-[85vw] max-w-sm overflow-y-auto bg-card p-0">
           <SheetTitle className="sr-only">Menu</SheetTitle>
           <div className="px-5 pb-6 pt-5">
             <Logo height={30} />
@@ -204,11 +201,11 @@ export default function Navbar() {
             </nav>
             <div className="mt-6">
               {isAuthenticated ? (
-                <button type="button" onClick={handleLogout} className="h-12 w-full rounded-full border border-line-strong text-base font-semibold">Sign out</button>
+                <button type="button" onClick={handleLogout} className="h-12 w-full rounded-md border border-line-strong text-base font-semibold">Sign out</button>
               ) : (
                 <div className="flex flex-col gap-3">
-                  <SheetClose asChild><Link to="/register" className="flex h-12 items-center justify-center rounded-full bg-red text-base font-semibold text-white hover:text-white">Create account</Link></SheetClose>
-                  <SheetClose asChild><Link to="/login" className="flex h-12 items-center justify-center rounded-full border border-line-strong text-base font-semibold">Sign in</Link></SheetClose>
+                  <SheetClose asChild><Link to="/register" className="flex h-12 items-center justify-center rounded-md bg-red text-base font-semibold text-white hover:text-white">Create account</Link></SheetClose>
+                  <SheetClose asChild><Link to="/login" className="flex h-12 items-center justify-center rounded-md border border-line-strong text-base font-semibold">Sign in</Link></SheetClose>
                 </div>
               )}
             </div>

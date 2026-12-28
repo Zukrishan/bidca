@@ -27,13 +27,13 @@ const FORMATS = [
   ["fixed_price", "Buy It Now", "Fixed price"],
 ];
 
-const legend = "mb-1.5 p-0 font-display text-[22px] font-bold tracking-[-0.02em]";
+const legend = "mb-1.5 p-0 type-block";
 
 function Money({ label, hint, error, value, onChange, disabled, required, id }) {
   return (
     <Field label={label} id={id} hint={hint} error={error} required={required}>
       {(p) => (
-        <span className={`flex h-[50px] items-center gap-1.5 rounded-xl border px-3.5 ${error ? "border-bad-fg" : "border-line-strong"} ${disabled ? "bg-surface" : "bg-white focus-within:border-ink focus-within:ring-1 focus-within:ring-ink"}`}>
+        <span className={`flex h-[50px] items-center gap-1.5 rounded-xl border px-3.5 ${error ? "border-bad-fg" : "border-line-strong"} ${disabled ? "bg-surface" : "bg-card focus-within:border-ink focus-within:ring-1 focus-within:ring-ink"}`}>
           <span className="font-mono text-ink-3">$</span>
           <input {...p} type="number" min="0" step="0.01" inputMode="decimal" value={value} onChange={onChange} disabled={disabled}
             className="min-w-0 flex-1 border-0 bg-transparent font-mono text-base outline-none disabled:text-ink-3" />
@@ -340,7 +340,7 @@ export default function CreateListing({ mode = "create" }) {
   }, [isEdit, listing, f.duration_days]);
 
   const page = (children) => (
-    <div className="flex min-h-screen flex-col bg-white">
+    <div className="flex min-h-screen flex-col bg-page">
       <Navbar />
       <main className="flex-1">{children}</main>
       <Footer />
@@ -350,7 +350,7 @@ export default function CreateListing({ mode = "create" }) {
   if (loading || (isEdit && authLoading)) return page(<div className="flex justify-center py-32"><Spinner size={28} /></div>);
   if (loadError)
     return page(
-      <div className="mx-auto max-w-[1280px] px-5 py-20 sm:px-8">
+      <div className="mx-auto max-w-[1440px] px-5 py-20 sm:px-8">
         <EmptyState title={loadError} action={<Link to="/seller" className="font-semibold underline">Back to your listings</Link>} />
       </div>
     );
@@ -365,8 +365,8 @@ export default function CreateListing({ mode = "create" }) {
 
   return page(
     <>
-      <div className="mx-auto max-w-[1280px] px-5 pt-8 sm:px-8 sm:pt-10">
-        <h1 className="m-0 font-display text-[34px] font-extrabold tracking-[-0.03em] sm:text-[44px]" data-testid="create-listing-title">
+      <div className="mx-auto max-w-[1440px] px-5 pt-8 sm:px-8 sm:pt-10">
+        <h1 className="m-0 type-page" data-testid="create-listing-title">
           {isDraft ? "Finish your draft" : isEdit ? "Edit listing" : "Sell an item"}
         </h1>
         {quota && !exempt && isNew && (
@@ -379,15 +379,15 @@ export default function CreateListing({ mode = "create" }) {
         <ol className="m-0 mt-5 flex list-none flex-wrap gap-2 p-0 text-sm">
           {sections.map((s, i) => (
             <li key={s}>
-              <a href={`#sec-${s.toLowerCase()}`} className="flex items-center gap-2 rounded-full bg-wash py-2 pl-2 pr-3.5 text-ink-2 hover:text-ink">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-ink font-mono text-xs text-white">{i + 1}</span>{s}
+              <a href={`#sec-${s.toLowerCase()}`} className="flex items-center gap-2 rounded-md bg-wash py-2 pl-2 pr-3.5 text-ink-2 hover:text-ink">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-ink font-mono text-xs text-on-ink">{i + 1}</span>{s}
               </a>
             </li>
           ))}
         </ol>
 
         {isEdit && locked && (
-          <div className="mt-5 flex items-start gap-3 rounded-[14px] bg-warn-bg p-4 text-sm leading-relaxed text-warn-fg" data-testid="lock-banner">
+          <div className="mt-5 flex items-start gap-3 rounded-lg bg-warn-bg p-4 text-sm leading-relaxed text-warn-fg" data-testid="lock-banner">
             <Lock size={20} className="mt-0.5 flex-none" aria-hidden="true" />
             <div>
               <strong>This listing has {bids} {bids === 1 ? "bid" : "bids"} — prices and duration are locked.</strong>{" "}
@@ -396,7 +396,7 @@ export default function CreateListing({ mode = "create" }) {
           </div>
         )}
         {isNew && !canSell && (
-          <div className="mt-5 flex items-start gap-3 rounded-[14px] bg-warn-bg p-4 text-sm leading-relaxed text-warn-fg" data-testid="verify-banner">
+          <div className="mt-5 flex items-start gap-3 rounded-lg bg-warn-bg p-4 text-sm leading-relaxed text-warn-fg" data-testid="verify-banner">
             <ShieldAlert size={20} className="mt-0.5 flex-none" aria-hidden="true" />
             <div>
               <strong>Confirm your email to sell.</strong> You can fill this in and save a draft now. Use the link we emailed you, then submit it for review.
@@ -405,7 +405,7 @@ export default function CreateListing({ mode = "create" }) {
         )}
       </div>
 
-      <div className="mx-auto flex max-w-[1280px] flex-wrap items-start gap-12 px-5 pb-[72px] pt-8 sm:px-8">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-start gap-12 px-5 pb-[72px] pt-8 sm:px-8">
         <form onSubmit={submit} noValidate className="flex min-w-0 flex-[999_1_600px] flex-col gap-10">
           <fieldset id="sec-photos" className="m-0 border-0 p-0">
             <legend className={legend}>Photos</legend>
@@ -419,21 +419,21 @@ export default function CreateListing({ mode = "create" }) {
                   onDragOver={(e) => { if (dragFrom === null) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (dragOver !== i) setDragOver(i); }}
                   onDrop={(e) => { e.preventDefault(); if (dragFrom !== null) moveImage(dragFrom, i); endDrag(); }}
                   onDragEnd={endDrag}
-                  className={`relative aspect-square cursor-grab overflow-hidden rounded-[14px] bg-wash ${dragFrom === i ? "opacity-40" : ""} ${dragOver === i && dragFrom !== i ? "ring-2 ring-ink" : ""}`}>
+                  className={`relative aspect-square cursor-grab overflow-hidden rounded-lg bg-wash ${dragFrom === i ? "opacity-40" : ""} ${dragOver === i && dragFrom !== i ? "ring-2 ring-ink" : ""}`}>
                   <img src={src} alt={`Photo ${i + 1}${i === 0 ? ", cover" : ""}`} draggable={false} className="h-full w-full object-cover" />
-                  {i === 0 && <span className="absolute left-2 top-2 rounded-full bg-white px-2.5 py-1 text-xs font-semibold" data-testid="cover-label">Cover</span>}
+                  {i === 0 && <span className="absolute left-2 top-2 rounded-md bg-card px-2.5 py-1 text-xs font-semibold" data-testid="cover-label">Cover</span>}
                   <button type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => setImages(images.filter((_, j) => j !== i))}
-                    className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-ink text-white"><X size={14} aria-hidden="true" /></button>
+                    className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-ink text-on-ink"><X size={14} aria-hidden="true" /></button>
                   <div className="absolute inset-x-0 bottom-0 flex justify-between p-1.5">
                     <button type="button" aria-label={`Move photo ${i + 1} left`} data-testid={`move-left-${i}`} disabled={i === 0} onClick={() => moveImage(i, i - 1)}
-                      className="flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-ink shadow disabled:opacity-30"><ChevronLeft size={16} aria-hidden="true" /></button>
+                      className="flex h-8 w-8 items-center justify-center rounded-full bg-card/95 text-ink shadow disabled:opacity-30"><ChevronLeft size={16} aria-hidden="true" /></button>
                     <button type="button" aria-label={`Move photo ${i + 1} right`} data-testid={`move-right-${i}`} disabled={i === images.length - 1} onClick={() => moveImage(i, i + 1)}
-                      className="flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-ink shadow disabled:opacity-30"><ChevronRight size={16} aria-hidden="true" /></button>
+                      className="flex h-8 w-8 items-center justify-center rounded-full bg-card/95 text-ink shadow disabled:opacity-30"><ChevronRight size={16} aria-hidden="true" /></button>
                   </div>
                 </div>
               ))}
               {images.length < MAX_PHOTOS && (
-                <label className={`flex aspect-square cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[14px] border-[1.5px] border-dashed border-line-strong bg-surface text-[13px] text-ink-2 focus-within:ring-2 focus-within:ring-ink ${uploading ? "pointer-events-none opacity-60" : "hover:border-ink"}`}>
+                <label className={`flex aspect-square cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border-[1.5px] border-dashed border-line-strong bg-surface text-[13px] text-ink-2 focus-within:ring-2 focus-within:ring-ink ${uploading ? "pointer-events-none opacity-60" : "hover:border-ink"}`}>
                   <input type="file" accept="image/*" multiple className="sr-only" onChange={handleUpload} disabled={uploading} data-testid="photo-input" />
                   <Plus size={22} aria-hidden="true" />{uploading ? "Uploading..." : "Add photo"}
                 </label>
@@ -476,8 +476,8 @@ export default function CreateListing({ mode = "create" }) {
                 </span>
               } />
             {defs.length > 0 && (
-              <div className="rounded-[14px] border border-line p-4 sm:p-5" data-testid="category-fields">
-                <h3 className="m-0 mb-3 text-sm font-semibold">{f.category} details</h3>
+              <div className="rounded-lg border border-line p-4 sm:p-5" data-testid="category-fields">
+                <h3 className="font-sans m-0 mb-3 text-sm font-semibold">{f.category} details</h3>
                 <div className="grid gap-3 sm:grid-cols-2">
                   {defs.map((d) => {
                     const common = { label: d.unit ? `${d.label} (${d.unit})` : d.label, required: d.required, error: errors[`attr_${d.key}`], id: `attr-${d.key}` };
@@ -504,7 +504,7 @@ export default function CreateListing({ mode = "create" }) {
             <legend className={legend}>Pricing &amp; format</legend>
             <div role="radiogroup" aria-label="Format" className="grid gap-3 sm:grid-cols-3">
               {FORMATS.map(([v, title, sub]) => (
-                <label key={v} className={`flex items-start gap-2.5 rounded-[14px] p-4 text-sm ${f.listing_type === v ? "border-[1.5px] border-ink" : "border border-line-strong"} ${locked ? "opacity-45" : "cursor-pointer"}`}>
+                <label key={v} className={`flex items-start gap-2.5 rounded-lg p-4 text-sm ${f.listing_type === v ? "border-[1.5px] border-ink" : "border border-line-strong"} ${locked ? "opacity-45" : "cursor-pointer"}`}>
                   <input type="radio" name="fmt" value={v} checked={f.listing_type === v} disabled={locked}
                     onChange={() => setVal("listing_type", v)} className="mt-0.5 accent-ink" />
                   <span><strong className="block">{title}</strong><span className="text-ink-3">{sub}</span></span>
@@ -530,7 +530,7 @@ export default function CreateListing({ mode = "create" }) {
               <label className={`flex items-center gap-2.5 text-sm font-semibold ${locked ? "opacity-45" : ""}`}>
                 Duration
                 <select value={f.duration_days} onChange={(e) => setVal("duration_days", Number(e.target.value))} disabled={locked}
-                  className="h-11 rounded-[10px] border border-line-strong bg-white px-2.5 font-normal disabled:bg-surface">
+                  className="h-11 rounded-lg border border-line-strong bg-card px-2.5 font-normal disabled:bg-surface">
                   {DURATIONS.map((d) => <option key={d} value={d}>{d} {d === 1 ? "day" : "days"}</option>)}
                 </select>
               </label>
@@ -562,7 +562,7 @@ export default function CreateListing({ mode = "create" }) {
                 {EXCHANGE_OPTIONS.map(({ value, label, hint }) => {
                   const on = exchange.includes(value);
                   return (
-                    <label key={value} className={`flex cursor-pointer items-start gap-2.5 rounded-[14px] p-4 text-sm ${on ? "border-[1.5px] border-ink" : "border border-line-strong"}`}>
+                    <label key={value} className={`flex cursor-pointer items-start gap-2.5 rounded-lg p-4 text-sm ${on ? "border-[1.5px] border-ink" : "border border-line-strong"}`}>
                       <input type="checkbox" checked={on} data-testid={`exchange-${value}`}
                         onChange={() => setExchange((p) => (p.includes(value) ? p.filter((m) => m !== value) : [...p, value]))}
                         className="mt-0.5 h-[18px] w-[18px] flex-none accent-ink" />
@@ -582,7 +582,7 @@ export default function CreateListing({ mode = "create" }) {
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6">
             {canEnd ? (
               <button type="button" onClick={() => setConfirmEnd(true)} disabled={saving}
-                className="h-[50px] rounded-xl border border-line-strong bg-white px-5 font-semibold text-bad-fg hover:border-bad-fg">
+                className="h-[50px] rounded-xl border border-line-strong bg-card px-5 font-semibold text-bad-fg hover:border-bad-fg">
                 End listing early
               </button>
             ) : isNew ? (
@@ -596,13 +596,13 @@ export default function CreateListing({ mode = "create" }) {
               <Link to="/seller" className="inline-flex h-[50px] items-center rounded-xl border border-line-strong px-5 font-semibold">Cancel</Link>
               {isNew && (
                 <button type="button" onClick={saveDraft} disabled={saving || uploading} data-testid="save-draft"
-                  className="h-[50px] rounded-xl border border-line-strong bg-white px-5 font-semibold text-ink hover:border-ink disabled:opacity-50">
+                  className="h-[50px] rounded-xl border border-line-strong bg-card px-5 font-semibold text-ink hover:border-ink disabled:opacity-50">
                   Save draft
                 </button>
               )}
               <button type="submit" data-testid="submit-listing" aria-describedby={isNew ? "submit-help" : undefined}
                 disabled={saving || uploading || (isNew && (!canSell || missing.length > 0 || blockedByLimit))}
-                className="h-[50px] rounded-xl bg-red px-7 text-base font-semibold text-white hover:bg-red-text disabled:opacity-50">
+                className="h-[50px] rounded-xl bg-ink px-7 text-base font-semibold text-on-ink hover:bg-ink-2 disabled:opacity-50">
                 {saving ? "Saving..." : isEdit && !isDraft ? "Save changes" : "Submit for review"}
               </button>
             </div>
@@ -610,8 +610,8 @@ export default function CreateListing({ mode = "create" }) {
         </form>
 
         <aside className="min-w-0 max-w-full flex-[1_1_300px] lg:max-w-[360px]" aria-label="Buyer preview">
-          <div className="mb-3 text-xs uppercase tracking-[0.12em] text-ink-3">Buyer preview</div>
-          <div className="rounded-[18px] border border-line p-3.5">
+          <div className="mb-3 text-[13px] text-ink-3">Buyer preview</div>
+          <div className="rounded-lg border border-line p-3.5">
             <div className="aspect-square overflow-hidden rounded-xl bg-wash">
               {images[0] ? <img src={images[0]} alt="" className="h-full w-full object-cover" />
                 : <div className="flex h-full w-full items-center justify-center text-ink-3"><ImageOff size={28} strokeWidth={1.5} /></div>}
@@ -635,31 +635,31 @@ export default function CreateListing({ mode = "create" }) {
       </div>
 
       {dup && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4" onClick={() => setDup(null)}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setDup(null)}
           onKeyDown={(e) => e.key === "Escape" && setDup(null)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="dup-title" data-testid="dup-dialog" onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <h2 id="dup-title" className="m-0 font-display text-xl font-bold tracking-[-0.02em]">This looks like a listing you already have</h2>
+          <div role="dialog" aria-modal="true" aria-labelledby="dup-title" data-testid="dup-dialog" onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-2xl bg-card p-6 shadow-xl">
+            <h2 id="dup-title" className="m-0 type-block">This looks like a listing you already have</h2>
             <p className="mt-2 text-[15px] leading-relaxed text-ink-2">
               {dup.reason === "image" ? "It shares a photo with" : "It has almost the same title as"}{" "}
               <Link to={`/auctions/${dup._id}`} target="_blank" rel="noreferrer" className="font-semibold underline">{dup.title}</Link>.
               Duplicate listings can be removed during review.
             </p>
             <div className="mt-6 flex flex-wrap justify-end gap-3">
-              <button type="button" autoFocus onClick={() => setDup(null)} data-testid="dup-go-back" className="h-10 rounded-[10px] border border-line-strong px-4 text-sm font-semibold">Go back</button>
-              <button type="button" onClick={() => { setDup(null); send(); }} data-testid="dup-submit-anyway" className="h-10 rounded-[10px] bg-ink px-4 text-sm font-semibold text-white">Submit anyway</button>
+              <button type="button" autoFocus onClick={() => setDup(null)} data-testid="dup-go-back" className="h-10 rounded-lg border border-line-strong px-4 text-sm font-semibold">Go back</button>
+              <button type="button" onClick={() => { setDup(null); send(); }} data-testid="dup-submit-anyway" className="h-10 rounded-lg bg-ink px-4 text-sm font-semibold text-on-ink">Submit anyway</button>
             </div>
           </div>
         </div>
       )}
 
       {confirmEnd && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4" onClick={() => setConfirmEnd(false)}>
-          <div role="dialog" aria-modal="true" aria-label="End listing early" onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <h2 className="m-0 font-display text-xl font-bold tracking-[-0.02em]">End this listing early?</h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setConfirmEnd(false)}>
+          <div role="dialog" aria-modal="true" aria-label="End listing early" onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-2xl bg-card p-6 shadow-xl">
+            <h2 className="m-0 type-block">End this listing early?</h2>
             <p className="mt-2 text-[15px] leading-relaxed text-ink-2">It will close now and be marked unsold. You can relist it later.</p>
             <div className="mt-6 flex justify-end gap-3">
-              <button type="button" onClick={() => setConfirmEnd(false)} className="h-10 rounded-[10px] border border-line-strong px-4 text-sm font-semibold">Keep listing</button>
-              <button type="button" onClick={endEarly} disabled={saving} className="h-10 rounded-[10px] bg-bad-fg px-4 text-sm font-semibold text-white disabled:opacity-50">End listing</button>
+              <button type="button" onClick={() => setConfirmEnd(false)} className="h-10 rounded-lg border border-line-strong px-4 text-sm font-semibold">Keep listing</button>
+              <button type="button" onClick={endEarly} disabled={saving} className="h-10 rounded-lg bg-red-deep px-4 text-sm font-semibold text-white disabled:opacity-50">End listing</button>
             </div>
           </div>
         </div>

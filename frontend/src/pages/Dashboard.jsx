@@ -25,7 +25,7 @@ const TABS = [
 const OUTCOME = { completed: "positive", disputed: "neutral", failed: "negative" };
 
 const mono = "font-mono tabular-nums";
-const pill = "inline-flex h-[42px] items-center justify-center rounded-[10px] px-4 text-sm font-semibold";
+const pill = "inline-flex h-[42px] items-center justify-center rounded-lg px-4 text-sm font-semibold";
 
 function Thumb({ listing, size = 88 }) {
   const src = listing?.images?.[0];
@@ -127,7 +127,7 @@ export default function Dashboard() {
   const greeting = `${hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}${firstName ? `, ${firstName}` : ""}`;
 
   const findMore = (
-    <Link to="/auctions" className="inline-flex h-11 items-center rounded-full border border-line-strong px-5 text-[15px] font-semibold text-ink hover:border-ink hover:text-ink">
+    <Link to="/auctions" className="inline-flex h-11 items-center rounded-md border border-line-strong px-5 text-[15px] font-semibold text-ink hover:border-ink hover:text-ink">
       Find more auctions
     </Link>
   );
@@ -139,7 +139,7 @@ export default function Dashboard() {
       <li key={b._id} className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-4 gap-y-3 border-b border-line py-[18px] md:grid-cols-[88px_minmax(0,1fr)_110px_110px_120px_140px] md:gap-5" data-testid="bid-row">
         <Thumb listing={b} />
         <div className="min-w-0">
-          <Link to={`/auctions/${b._id}`} className="font-semibold leading-snug text-ink hover:text-red">{b.title}</Link>
+          <Link to={`/auctions/${b._id}`} className="font-semibold leading-snug text-ink hover:text-red-text">{b.title}</Link>
           <div className="mt-1.5 text-[13px] text-ink-3">{[b.seller_name, b.city, `${b.bid_count || 0} bids`].filter(Boolean).join(" · ")}</div>
         </div>
         <div className="col-span-2 grid grid-cols-3 gap-3 md:contents">
@@ -160,7 +160,7 @@ export default function Dashboard() {
           {live ? (
             <Link
               to={`/auctions/${b._id}`}
-              className={`${pill} w-full ${winning ? "border border-line-strong bg-white text-ink hover:border-ink hover:text-ink" : "bg-red text-white hover:bg-red-text hover:text-white"}`}
+              className={`${pill} w-full ${winning ? "border border-line-strong bg-card text-ink hover:border-ink hover:text-ink" : "bg-red text-white hover:bg-red-deep hover:text-white"}`}
             >
               {winning ? "Raise max" : "Bid again"}
             </Link>
@@ -176,7 +176,7 @@ export default function Dashboard() {
     <li key={key} className="flex flex-wrap items-center gap-4 border-b border-line py-4">
       <Thumb listing={listing} size={56} />
       <div className="min-w-0 flex-1 basis-48">
-        <Link to={`/auctions/${listing?._id}`} className="font-semibold text-ink hover:text-red">{listing?.title}</Link>
+        <Link to={`/auctions/${listing?._id}`} className="font-semibold text-ink hover:text-red-text">{listing?.title}</Link>
         <div className="mt-0.5 text-[13px] text-ink-3">{body}</div>
       </div>
       {right}
@@ -189,7 +189,7 @@ export default function Dashboard() {
     content = (
       <div className="rounded-2xl border border-line p-10 text-center" role="alert">
         <p className="text-ink-2">We could not load your bids.</p>
-        <button type="button" onClick={load} className="mt-4 h-11 rounded-full bg-ink px-6 text-sm font-semibold text-white">Try again</button>
+        <button type="button" onClick={load} className="mt-4 h-11 rounded-md bg-ink px-6 text-sm font-semibold text-on-ink">Try again</button>
       </div>
     );
   else if (tab === "active")
@@ -208,7 +208,7 @@ export default function Dashboard() {
             p._id,
             p.listing,
             <>Won for <span className={`${mono} text-ink`}>{formatCAD(p.amount)}</span>{p.created_at ? ` · ${formatDate(p.created_at)}` : ""} · {p.delivery_method ? `${exchangeLabel(p.delivery_method)} chosen` : "Exchange not arranged yet"}</>,
-            <Link to={`/purchases/${p._id}`} className={`${pill} ${p.delivery_method ? "border border-line-strong text-ink hover:text-ink" : "bg-red text-white hover:bg-red-text hover:text-white"}`}>
+            <Link to={`/purchases/${p._id}`} className={`${pill} ${p.delivery_method ? "border border-line-strong text-ink hover:text-ink" : "bg-red text-white hover:bg-red-deep hover:text-white"}`}>
               {p.delivery_method ? "View order" : "Arrange exchange"}
             </Link>
           )
@@ -244,7 +244,7 @@ export default function Dashboard() {
             s.listing,
             <>Snipe at <span className={`${mono} text-ink`}>{formatCAD(s.max_bid)}</span> · {s.status === "pending" ? <>closes <Countdown endTime={s.listing?.end_time} className="text-[13px]" /></> : <StatusPill status={s.status} className="align-middle" />}</>,
             s.status === "pending" ? (
-              <button type="button" disabled={busy === s._id} onClick={() => cancelSnipe(s._id)} className="text-sm font-semibold underline hover:text-red disabled:opacity-50">Cancel</button>
+              <button type="button" disabled={busy === s._id} onClick={() => cancelSnipe(s._id)} className="text-sm font-semibold underline hover:text-red-text disabled:opacity-50">Cancel</button>
             ) : null
           )
         )}
@@ -265,8 +265,8 @@ export default function Dashboard() {
             </>,
             countered ? (
               <div className="flex gap-2">
-                <button type="button" disabled={busy === o._id} onClick={() => respond(o._id, "accept")} className="h-[38px] rounded-[10px] bg-ink px-4 text-[13px] font-semibold text-white disabled:opacity-50">Accept counter</button>
-                <button type="button" disabled={busy === o._id} onClick={() => respond(o._id, "decline")} className="h-[38px] rounded-[10px] border border-line-strong px-4 text-[13px] font-semibold text-ink disabled:opacity-50">Decline</button>
+                <button type="button" disabled={busy === o._id} onClick={() => respond(o._id, "accept")} className="h-[38px] rounded-lg bg-ink px-4 text-[13px] font-semibold text-on-ink disabled:opacity-50">Accept counter</button>
+                <button type="button" disabled={busy === o._id} onClick={() => respond(o._id, "decline")} className="h-[38px] rounded-lg border border-line-strong px-4 text-[13px] font-semibold text-ink disabled:opacity-50">Decline</button>
               </div>
             ) : null
           );
@@ -276,7 +276,7 @@ export default function Dashboard() {
 
   return (
     <AppShell title="My bids" subtitle={greeting} actions={findMore} badges={{ "/notifications": null }}>
-      <div className="grid grid-cols-2 overflow-hidden rounded-[18px] border border-line lg:grid-cols-4" data-testid="dash-stats">
+      <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-line lg:grid-cols-4" data-testid="dash-stats">
         <Stat label="Active bids" value={active.length} sub={`${winningCount} winning · ${active.length - winningCount} outbid`} />
         <Stat label="Committed" value={formatCAD(committed)} sub="Current bids you lead" />
         <Stat label="Won, awaiting exchange" value={awaiting} sub="Agree how to exchange" tone={awaiting ? "text-red-text" : undefined} />

@@ -9,13 +9,13 @@ import { Link } from "react-router-dom";
 export default function Section({ title, to, linkLabel = "See all", actions, className = "", children }) {
   return (
     <section className={className}>
-      <div className="mb-5 flex items-baseline justify-between gap-4 sm:mb-6">
-        <h2 className="m-0 font-display text-2xl font-bold tracking-[-0.02em] text-ink sm:text-[28px]">{title}</h2>
+      <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+        <h2 className="m-0 type-section text-ink">{title}</h2>
         <div className="flex items-center gap-4">
           {actions}
           {to && (
-            <Link to={to} className="text-[15px] font-medium text-ink hover:text-red">
-              {linkLabel} <span aria-hidden="true">→</span>
+            <Link to={to} className="shrink-0 text-[16px] font-semibold text-ink underline decoration-1 underline-offset-4 hover:text-ink hover:decoration-2">
+              {linkLabel}
             </Link>
           )}
         </div>

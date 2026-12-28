@@ -12,15 +12,15 @@ import { API, formatApiErrorDetail } from "../../App";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../ui/dialog";
 import Field from "./Field";
 
-const PRIMARY = "h-12 rounded-full bg-red px-6 font-semibold text-white hover:bg-red-text disabled:opacity-60";
-const GHOST = "h-12 rounded-full border border-line-strong bg-white px-6 font-semibold text-ink hover:bg-wash";
+const PRIMARY = "h-12 rounded-md bg-red px-6 font-semibold text-white hover:bg-red-deep disabled:opacity-60";
+const GHOST = "h-12 rounded-md border border-line-strong bg-card px-6 font-semibold text-ink hover:bg-wash";
 
 function Shell({ open, onOpenChange, title, description, children }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[440px] rounded-2xl">
         <DialogHeader className="text-left">
-          <DialogTitle className="font-display text-xl font-bold tracking-[-0.02em]">{title}</DialogTitle>
+          <DialogTitle className="font-display text-[28px] font-bold leading-[1.1] tracking-normal">{title}</DialogTitle>
           {description && <DialogDescription className="text-ink-2">{description}</DialogDescription>}
         </DialogHeader>
         {children}
@@ -36,7 +36,7 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
     <Shell open={open} onOpenChange={onOpenChange} title={title} description={description}>
       <div className="flex flex-wrap justify-end gap-2.5">
         <button type="button" className={GHOST} onClick={() => onOpenChange(false)}>Cancel</button>
-        <button type="button" className={danger ? "h-12 rounded-full bg-ink px-6 font-semibold text-white disabled:opacity-60" : PRIMARY} disabled={busy} onClick={onConfirm}>{busy ? "Working..." : confirmLabel}</button>
+        <button type="button" className={danger ? "h-12 rounded-md bg-ink px-6 font-semibold text-on-ink disabled:opacity-60" : PRIMARY} disabled={busy} onClick={onConfirm}>{busy ? "Working..." : confirmLabel}</button>
       </div>
     </Shell>
   );

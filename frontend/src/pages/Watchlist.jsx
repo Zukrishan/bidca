@@ -81,7 +81,7 @@ export default function Watchlist() {
   const sortControl = (
     <label className="flex items-center gap-2 text-sm text-ink-2">
       Sort
-      <select value={sort} onChange={(e) => setSort(e.target.value)} className="h-[42px] rounded-full border border-line-strong bg-white px-3 text-sm font-semibold text-ink">
+      <select value={sort} onChange={(e) => setSort(e.target.value)} className="h-[42px] rounded-md border border-line-strong bg-card px-3 text-sm font-semibold text-ink">
         <option value="ending">Ending soonest</option>
         <option value="recent">Recently added</option>
       </select>
@@ -95,7 +95,7 @@ export default function Watchlist() {
       ) : error ? (
         <div className="rounded-2xl border border-line p-10 text-center" role="alert">
           <p className="text-ink-2">We could not load your watchlist.</p>
-          <button type="button" onClick={load} className="mt-4 h-11 rounded-full bg-ink px-6 text-sm font-semibold text-white">Try again</button>
+          <button type="button" onClick={load} className="mt-4 h-11 rounded-md bg-ink px-6 text-sm font-semibold text-on-ink">Try again</button>
         </div>
       ) : (
         <>
@@ -104,7 +104,7 @@ export default function Watchlist() {
               icon={Heart}
               title="Your watchlist is empty"
               description="Tap the heart on any listing to keep an eye on it."
-              action={<Link to="/auctions" className="inline-flex h-11 items-center rounded-full bg-red px-6 font-semibold text-white hover:bg-red-text hover:text-white">Browse auctions</Link>}
+              action={<Link to="/auctions" className="inline-flex h-11 items-center rounded-md bg-ink px-6 font-semibold text-on-ink hover:bg-ink-2 hover:text-on-ink">Browse auctions</Link>}
             />
           ) : (
             <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-5 md:grid-cols-3 xl:grid-cols-4" data-testid="watchlist-grid">
@@ -112,13 +112,13 @@ export default function Watchlist() {
                 const over = l.status !== "active" || (l.end_time && new Date(l.end_time) < new Date());
                 return (
                   <div key={l._id}>
-                    <Link to={`/auctions/${l._id}`} className="relative block aspect-square overflow-hidden rounded-[14px] bg-wash">
+                    <Link to={`/auctions/${l._id}`} className="relative block aspect-square overflow-hidden rounded-lg bg-wash">
                       {l.images?.[0] && <img src={l.images[0]} alt={l.title} className={`h-full w-full object-cover ${over ? "opacity-55" : ""}`} />}
-                      {over && <span className="absolute left-2.5 top-2.5 rounded-full bg-ink px-2.5 py-1 text-xs font-semibold text-white">Ended</span>}
+                      {over && <span className="absolute left-2.5 top-2.5 rounded-md bg-ink px-2.5 py-1 text-xs font-semibold text-on-ink">Ended</span>}
                     </Link>
                     <div className="mt-3 flex items-start justify-between gap-2.5">
-                      <Link to={`/auctions/${l._id}`} className="text-[15px] font-semibold leading-snug text-ink hover:text-red">{l.title}</Link>
-                      <button type="button" aria-label={`Remove ${l.title} from watchlist`} onClick={() => remove(l._id)} className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-wash text-red hover:bg-line">
+                      <Link to={`/auctions/${l._id}`} className="text-[15px] font-semibold leading-snug text-ink hover:text-red-text">{l.title}</Link>
+                      <button type="button" aria-label={`Remove ${l.title} from watchlist`} onClick={() => remove(l._id)} className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-wash text-red-text hover:bg-line">
                         <Heart size={16} fill="currentColor" aria-hidden="true" />
                       </button>
                     </div>
@@ -134,13 +134,13 @@ export default function Watchlist() {
 
           <section className="mt-14">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="m-0 font-display text-2xl font-bold tracking-[-0.02em]">Saved searches</h2>
+              <h2 className="m-0 type-section">Saved searches</h2>
               <span className="text-[13px] text-ink-3">Save a search from Browse to find it again here</span>
             </div>
             {searches.length === 0 ? (
               <EmptyState className="mt-4" icon={Search} title="No saved searches" description="Search for something on Browse and save it to run it again in one tap." />
             ) : (
-              <ul className="m-0 mt-4 list-none rounded-[18px] border border-line p-0">
+              <ul className="m-0 mt-4 list-none rounded-lg border border-line p-0">
                 {searches.map((s, i) => (
                   <li key={s._id} className={`flex flex-wrap items-center gap-x-5 gap-y-2 px-5 py-4 sm:px-[22px] ${i ? "border-t border-line" : ""}`}>
                     <Search size={20} strokeWidth={1.8} className="flex-none" aria-hidden="true" />
@@ -148,8 +148,8 @@ export default function Watchlist() {
                       <div className="font-semibold">{s.name || s.query}</div>
                       <div className="mt-0.5 text-[13px] text-ink-3">{[s.query && `"${s.query}"`, searchFilters(s)].filter(Boolean).join(" · ")}</div>
                     </div>
-                    <Link to={searchHref(s)} className="text-sm font-semibold text-ink underline hover:text-red">Run</Link>
-                    <button type="button" onClick={() => delSearch(s._id)} className="text-sm text-ink-3 hover:text-red">Delete</button>
+                    <Link to={searchHref(s)} className="text-sm font-semibold text-ink underline hover:text-red-text">Run</Link>
+                    <button type="button" onClick={() => delSearch(s._id)} className="text-sm text-ink-3 hover:text-red-text">Delete</button>
                   </li>
                 ))}
               </ul>

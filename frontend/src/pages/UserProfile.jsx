@@ -22,7 +22,7 @@ function Avatar({ url, name }) {
     return <img src={url} alt={`${name}'s profile picture`} onError={() => setBroken(true)} className={`${box} object-cover`} data-testid="profile-avatar" />;
   }
   return (
-    <span role="img" aria-label={`${name}'s default avatar`} data-testid="profile-avatar" className={`${box} flex items-center justify-center bg-ink font-display text-[32px] font-bold text-white sm:text-[38px]`}>
+    <span role="img" aria-label={`${name}'s default avatar`} data-testid="profile-avatar" className={`${box} flex items-center justify-center bg-ink font-display text-[32px] font-bold text-on-ink sm:text-[38px]`}>
       {initials(name)}
     </span>
   );
@@ -64,7 +64,7 @@ export default function UserProfile() {
   useEffect(() => { load(); }, [load]);
 
   const shell = (children) => (
-    <div className="flex min-h-screen flex-col bg-white">
+    <div className="flex min-h-screen flex-col bg-page">
       <Navbar />
       <main className="flex-1">{children}</main>
       <Footer />
@@ -74,7 +74,7 @@ export default function UserProfile() {
   if (loading) return shell(<div className="flex justify-center py-32"><Spinner size={28} /></div>);
   if (notFound || error || !profile)
     return shell(
-      <div className="mx-auto max-w-[1280px] px-5 py-20 sm:px-8">
+      <div className="mx-auto max-w-[1440px] px-5 py-20 sm:px-8">
         <EmptyState title={notFound ? "User not found" : "Something went wrong"}
           description={notFound ? "This profile doesn't exist or has been removed." : error}
           action={notFound ? <Link to="/browse" className="font-semibold underline">Browse listings</Link>
@@ -91,10 +91,10 @@ export default function UserProfile() {
   return shell(
     <>
       <section className="border-b border-line">
-        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-6 px-5 pb-8 pt-10 sm:gap-8 sm:px-8 sm:pb-10 sm:pt-14">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-6 px-5 pb-8 pt-10 sm:gap-8 sm:px-8 sm:pb-10 sm:pt-14">
           <Avatar url={profile.avatar_url} name={name} />
           <div className="min-w-0 flex-1 basis-[260px]">
-            <h1 className="m-0 font-display text-[32px] font-extrabold tracking-[-0.03em] sm:text-[44px]">{name}</h1>
+            <h1 className="m-0 type-page">{name}</h1>
             <p className="mt-2 text-base text-ink-2">
               {profile.city}, BC{profile.member_since ? ` · Member since ${formatDate(profile.member_since)}` : ""}
             </p>
@@ -124,16 +124,16 @@ export default function UserProfile() {
         </div>
       </section>
 
-      <div className="mx-auto grid max-w-[1280px] items-start gap-10 px-5 pb-16 pt-8 sm:px-8 sm:pt-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-12 lg:pb-[72px]">
+      <div className="mx-auto grid max-w-[1440px] items-start gap-10 px-5 pb-16 pt-8 sm:px-8 sm:pt-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-12 lg:pb-[72px]">
         <section>
           {exchange.length > 0 && (
             <div className="mb-8 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-surface px-5 py-4" data-testid="profile-exchange">
               <Handshake size={18} className="flex-none text-ink-2" aria-hidden="true" />
               <span className="text-sm font-semibold">{first} prefers:</span>
-              {exchange.map((k) => <span key={k} className="rounded-full bg-white px-3 py-1 text-[13px] font-semibold ring-1 ring-line">{ExchangeLabels[k]}</span>)}
+              {exchange.map((k) => <span key={k} className="rounded-md bg-card px-3 py-1 text-[13px] font-semibold ring-1 ring-line">{ExchangeLabels[k]}</span>)}
             </div>
           )}
-          <h2 className="m-0 mb-5 font-display text-2xl font-bold tracking-[-0.02em]">Live listings</h2>
+          <h2 className="m-0 mb-5 type-section">Live listings</h2>
           {listings.length === 0 ? (
             <EmptyState title="No live listings" description={`${first} has nothing for sale right now.`} />
           ) : (
@@ -144,7 +144,7 @@ export default function UserProfile() {
         </section>
 
         <section>
-          <h2 className="m-0 mb-5 font-display text-2xl font-bold tracking-[-0.02em]">Ratings</h2>
+          <h2 className="m-0 mb-5 type-section">Ratings</h2>
           {rated && (
             <dl className="m-0 mb-4 grid grid-cols-3 gap-2" data-testid="rating-summary">
               {["positive", "neutral", "negative"].map((k) => {

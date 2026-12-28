@@ -42,14 +42,14 @@ export default function VerifyEmailBanner() {
   return (
     <div role="region" aria-label="Email confirmation" data-testid="verify-email-banner"
       className="border-b border-warn-fg/20 bg-warn-bg text-warn-fg">
-      <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-4 gap-y-2 px-5 py-2.5 text-sm sm:px-8">
+      <div className="flex wrap flex-wrap items-center gap-x-4 gap-y-2 py-2.5 text-sm">
         <MailWarning size={18} strokeWidth={2} className="flex-none" aria-hidden="true" />
         <p className="m-0 min-w-0 flex-1 font-medium">
           Confirm your email to bid or sell.{" "}
           <span className="font-normal">{sent ? "We sent a new link to" : "We sent a link to"} {user.email}.</span>
         </p>
         <button type="button" onClick={resend} disabled={busy} data-testid="verify-email-resend"
-          className="h-9 flex-none rounded-full border border-warn-fg/40 bg-white px-4 text-[13px] font-semibold text-ink hover:bg-surface disabled:opacity-50">
+          className="h-9 flex-none rounded-md border border-warn-fg/40 bg-card px-4 text-[13px] font-semibold text-ink hover:bg-surface disabled:opacity-50">
           {busy ? "Sending..." : "Resend email"}
         </button>
       </div>

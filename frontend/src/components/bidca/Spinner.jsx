@@ -11,7 +11,7 @@ export default function Spinner({ size = 24, className = "", fullPage = false, i
   if (fullPage) {
     return (
       <div className={`boot ${inline ? "boot--inline" : ""} ${className}`} role="status" aria-label="Loading">
-        {!inline && <img src="/logo_bidca.png" alt="BidCa.ca" />}
+        {!inline && <><img src="/logo_bidca.png" alt="BidCa.ca" className="logo-light" /><img src="/logo_bidca_night.png" alt="BidCa.ca" className="logo-night" /></>}
         <div className="boot-bar" />
       </div>
     );

@@ -14,9 +14,9 @@ import { formatRelative, formatDate } from "../lib/format";
 
 const origin = () => API.replace(/\/api$/, "");
 const errMsg = (e) => formatApiErrorDetail(e.response?.data?.detail) || "Something went wrong";
-const card = "rounded-[18px] border border-line bg-white p-5 sm:px-6 sm:py-[22px]";
-const btnOutline = "h-[38px] rounded-[10px] border border-line-strong bg-white px-3.5 text-sm font-semibold hover:bg-wash disabled:opacity-50";
-const btnDark = "h-[38px] rounded-[10px] bg-ink px-3.5 text-sm font-semibold text-white hover:bg-ink-2 disabled:opacity-50";
+const card = "rounded-lg border border-line bg-card p-5 sm:px-6 sm:py-[22px]";
+const btnOutline = "h-[38px] rounded-lg border border-line-strong bg-card px-3.5 text-sm font-semibold hover:bg-wash disabled:opacity-50";
+const btnDark = "h-[38px] rounded-lg bg-ink px-3.5 text-sm font-semibold text-on-ink hover:bg-ink-2 disabled:opacity-50";
 
 function ConfirmDialog({ confirm, onCancel }) {
   const ref = useRef(null);
@@ -29,13 +29,13 @@ function ConfirmDialog({ confirm, onCancel }) {
   }, [confirm, onCancel]);
   if (!confirm) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onCancel}>
-      <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" className="w-full max-w-sm rounded-2xl bg-white p-6" onClick={(e) => e.stopPropagation()}>
-        <h2 id="confirm-title" className="m-0 font-display text-xl font-bold">{confirm.title}</h2>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onCancel}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" className="w-full max-w-sm rounded-2xl bg-card p-6" onClick={(e) => e.stopPropagation()}>
+        <h2 id="confirm-title" className="m-0 type-block">{confirm.title}</h2>
         <p className="mt-2 text-[15px] text-ink-2">{confirm.body}</p>
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" ref={ref} onClick={onCancel} className={btnOutline}>Cancel</button>
-          <button type="button" onClick={() => { const fn = confirm.onConfirm; onCancel(); fn(); }} className={`h-[38px] rounded-[10px] px-3.5 text-sm font-semibold text-white ${confirm.danger ? "bg-red-text hover:bg-red" : "bg-ink hover:bg-ink-2"}`} data-testid="confirm-ok">
+          <button type="button" onClick={() => { const fn = confirm.onConfirm; onCancel(); fn(); }} className={`h-[38px] rounded-lg px-3.5 text-sm font-semibold ${confirm.danger ? "bg-red-deep text-white hover:bg-red" : "bg-ink text-on-ink hover:bg-ink-2"}`} data-testid="confirm-ok">
             {confirm.label || "Confirm"}
           </button>
         </div>
@@ -75,7 +75,7 @@ function Async({ state, retry, empty, children }) {
 
 function Thumb({ src, className = "h-14 w-14" }) {
   return (
-    <div className={`flex-none overflow-hidden rounded-[10px] bg-wash ${className}`}>
+    <div className={`flex-none overflow-hidden rounded-lg bg-wash ${className}`}>
       {src ? <img src={src} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center text-ink-3"><ImageOff size={20} /></div>}
     </div>
   );
@@ -95,7 +95,7 @@ function PrivateImage({ url, alt, icon: Icon }) {
     return () => { dead = true; if (objUrl) URL.revokeObjectURL(objUrl); };
   }, [url]);
   return (
-    <a href={src || undefined} target="_blank" rel="noreferrer" aria-label={`${alt} (open full size)`} className="flex aspect-[1.58] flex-1 items-center justify-center overflow-hidden rounded-[10px] bg-wash text-ink-3">
+    <a href={src || undefined} target="_blank" rel="noreferrer" aria-label={`${alt} (open full size)`} className="flex aspect-[1.58] flex-1 items-center justify-center overflow-hidden rounded-lg bg-wash text-ink-3">
       {src ? <img src={src} alt={alt} className="h-full w-full object-cover" /> : failed ? <span className="px-2 text-center text-xs">Could not load image</span> : <Icon size={32} strokeWidth={1.3} aria-hidden="true" />}
     </a>
   );
@@ -105,7 +105,7 @@ function SectionCard({ title, aside, children, className = "" }) {
   return (
     <section className={`${card} ${className}`}>
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="m-0 font-display text-xl font-bold">{title}</h2>
+        <h2 className="m-0 type-block">{title}</h2>
         {aside}
       </div>
       {children}
@@ -117,14 +117,14 @@ function SectionCard({ title, aside, children, className = "" }) {
 function ListingRow({ l, busy, onApprove, onReject, onDelete }) {
   const pending = l.status === "pending";
   return (
-    <div className="grid grid-cols-[56px_minmax(0,1fr)] items-center gap-x-4 gap-y-3 border-t border-[#f0f0f0] pt-3.5 sm:grid-cols-[56px_minmax(0,1fr)_90px_auto]" data-testid={`admin-listing-${l._id}`}>
+    <div className="grid grid-cols-[56px_minmax(0,1fr)] items-center gap-x-4 gap-y-3 border-t border-line pt-3.5 sm:grid-cols-[56px_minmax(0,1fr)_90px_auto]" data-testid={`admin-listing-${l._id}`}>
       <Thumb src={l.images?.[0]} />
       <div className="min-w-0">
         <div className="truncate text-[15px] font-semibold">{l.title}</div>
         <div className="mt-0.5 text-[13px] text-ink-3">{[l.seller_name, l.category, l.created_at && formatRelative(l.created_at)].filter(Boolean).join(" · ")}</div>
         {l.duplicate_of && (
           <Link to={`/auctions/${l.duplicate_of}`} target="_blank" rel="noreferrer" data-testid="duplicate-flag"
-            className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-warn-bg px-2.5 py-1 text-xs font-semibold text-warn-fg hover:text-warn-fg">
+            className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-warn-bg px-2.5 py-1 text-xs font-semibold text-warn-fg hover:text-warn-fg">
             <CopyCheck size={13} aria-hidden="true" />Possible duplicate, view the original
           </Link>
         )}
@@ -166,7 +166,7 @@ function ListingsPanel({ ask, onChanged }) {
       title="Listings"
       aside={
         <label className="flex items-center gap-2 text-sm text-ink-2">Status
-          <select value={status} onChange={(e) => setStatus(e.target.value)} className="h-9 rounded-[10px] border border-line-strong bg-white px-2.5 text-sm text-ink">
+          <select value={status} onChange={(e) => setStatus(e.target.value)} className="h-9 rounded-lg border border-line-strong bg-card px-2.5 text-sm text-ink">
             {["pending", "active", "rejected", "sold", "unsold", "ended"].map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </label>
@@ -193,8 +193,8 @@ function VerificationCard({ v, busy, onReview }) {
       <div className="mt-3.5 font-semibold">{v.user_name || "Unknown user"}</div>
       <div className="mt-0.5 text-[13px] text-ink-3">{v.user_email} · submitted {formatRelative(v.created_at)}</div>
       <div className="mt-3 flex gap-2">
-        <button type="button" disabled={busy} onClick={() => onReview(v, "rejected")} className="h-[42px] flex-1 rounded-[10px] border border-line-strong bg-white font-semibold hover:bg-wash disabled:opacity-50">Reject</button>
-        <button type="button" disabled={busy} onClick={() => onReview(v, "approved")} className="h-[42px] flex-1 rounded-[10px] bg-ok-fg font-semibold text-white hover:opacity-90 disabled:opacity-50">Approve</button>
+        <button type="button" disabled={busy} onClick={() => onReview(v, "rejected")} className="h-[42px] flex-1 rounded-lg border border-line-strong bg-card font-semibold hover:bg-wash disabled:opacity-50">Reject</button>
+        <button type="button" disabled={busy} onClick={() => onReview(v, "approved")} className="h-[42px] flex-1 rounded-lg bg-[#1f6b3a] font-semibold text-white hover:opacity-90 disabled:opacity-50">Approve</button>
       </div>
     </div>
   );
@@ -234,7 +234,7 @@ function ReportItem({ r, actions }) {
   const open = r.status === "pending";
   const noteId = `report-note-${r._id}`;
   return (
-    <div className="border-t border-[#f0f0f0] pt-3 text-sm" data-testid={`admin-report-${r._id}`}>
+    <div className="border-t border-line pt-3 text-sm" data-testid={`admin-report-${r._id}`}>
       <div className="flex justify-between gap-2"><strong>{r.reason}</strong><span className="text-[13px] text-ink-3">{formatRelative(r.created_at)}</span></div>
       <div className="mt-0.5 text-ink-2">
         {r.listing_id ? (
@@ -258,7 +258,7 @@ function ReportItem({ r, actions }) {
         <div className="mt-3">
           <label htmlFor={noteId} className="text-[13px] text-ink-3">Note for the record (optional)</label>
           <input id={noteId} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)}
-            className="mt-1 h-10 w-full rounded-[10px] border border-line-strong px-3 text-sm outline-none focus:border-ink" />
+            className="mt-1 h-10 w-full rounded-lg border border-line-strong px-3 text-sm outline-none focus:border-ink" />
           <div className="mt-2.5 flex flex-wrap gap-2">
             <button type="button" disabled={actions.busy} onClick={() => actions.dismiss(r, note)} className={btnOutline} data-testid="report-dismiss">Dismiss</button>
             <button type="button" disabled={actions.busy} onClick={() => actions.resolve(r, note)} className={btnDark} data-testid="report-resolve">Mark resolved</button>
@@ -297,7 +297,7 @@ function ReportsPanel({ ask, onChanged }) {
   const list = state.data?.reports || [];
   const tab = (key, label) => (
     <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)} data-testid={`reports-filter-${key}`}
-      className={`h-9 rounded-full border px-4 text-sm font-semibold ${filter === key ? "border-ink bg-ink text-white" : "border-line-strong bg-white hover:bg-wash"}`}>{label}</button>
+      className={`h-9 rounded-md border px-4 text-sm font-semibold ${filter === key ? "border-ink bg-ink text-on-ink" : "border-line-strong bg-card hover:bg-wash"}`}>{label}</button>
   );
   return (
     <SectionCard title="Reported listings" aside={<span className="font-mono text-[13px] text-ink-3">{state.data?.total ?? 0} {filter}</span>}>
@@ -348,7 +348,7 @@ function UsersPanel({ ask, me }) {
     <SectionCard
       title="Users"
       aside={
-        <label className="flex h-10 w-full max-w-[280px] items-center gap-2 rounded-full border border-line-strong px-3.5 sm:w-[280px]">
+        <label className="flex h-10 w-full max-w-[280px] items-center gap-2 rounded-md border border-line-strong px-3.5 sm:w-[280px]">
           <Search size={16} className="text-ink-3" aria-hidden="true" />
           <input type="search" aria-label="Search users" placeholder="Name or email" value={q} onChange={(e) => setQ(e.target.value)} className="min-w-0 flex-1 border-0 bg-transparent text-sm outline-none" />
         </label>
@@ -359,7 +359,7 @@ function UsersPanel({ ask, me }) {
           <div className="relative overflow-x-auto">
             <table className="w-full min-w-[760px] border-collapse text-sm">
               <thead>
-                <tr className="text-left text-xs uppercase tracking-[0.08em] text-ink-3">
+                <tr className="text-left text-[13px] text-ink-3">
                   <th scope="col" className="py-2.5 font-medium">Name</th><th scope="col" className="py-2.5 font-medium">City</th>
                   <th scope="col" className="py-2.5 font-medium">Role</th><th scope="col" className="py-2.5 font-medium">Status</th><th scope="col" className="py-2.5 font-medium">Badges</th>
                   <th scope="col" className="py-2.5 text-right font-medium">Joined</th><th scope="col" className="py-2.5 pl-4"><span className="sr-only">Actions</span></th>
@@ -367,7 +367,7 @@ function UsersPanel({ ask, me }) {
               </thead>
               <tbody>
                 {list.map((u) => (
-                  <tr key={u._id} className="border-t border-[#f0f0f0]" data-testid={`admin-user-${u._id}`}>
+                  <tr key={u._id} className="border-t border-line" data-testid={`admin-user-${u._id}`}>
                     <td className="py-3"><div className="font-semibold">{u.full_name}{me?.id === u._id || me?._id === u._id ? " (you)" : ""}</div><div className="text-[13px] text-ink-3">{u.email}</div></td>
                     <td className="py-3">{u.city || "-"}</td>
                     <td className="py-3 capitalize">{u.role}</td>
@@ -414,7 +414,7 @@ function Overview({ stats, ask, onChanged, goto }) {
       <Async state={stats} retry={onChanged}>
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           {tiles?.map(([k, v, hot]) => (
-            <div key={k} className="rounded-2xl border border-line bg-white px-4 py-4 sm:px-5 sm:py-[18px]">
+            <div key={k} className="rounded-2xl border border-line bg-card px-4 py-4 sm:px-5 sm:py-[18px]">
               <div className="text-[13px] text-ink-3">{k}</div>
               <div className={`mt-1.5 font-mono text-2xl font-semibold sm:text-[28px] ${hot && v ? "text-red-text" : ""}`} data-testid={`stat-${k.toLowerCase().replace(/\s+/g, "-")}`}>{v}</div>
             </div>
@@ -422,14 +422,14 @@ function Overview({ stats, ask, onChanged, goto }) {
         </div>
       </Async>
       <div className="mt-7 grid items-start gap-5 xl:grid-cols-[1.5fr_1fr]">
-        <SectionCard title="Listings to review" aside={<button type="button" onClick={() => goto("listings")} className="text-[13px] font-semibold hover:text-red">All {queue.data?.total ?? ""} &rarr;</button>}>
+        <SectionCard title="Listings to review" aside={<button type="button" onClick={() => goto("listings")} className="text-[13px] font-semibold hover:text-red-text">All {queue.data?.total ?? ""} &rarr;</button>}>
           <div className="mt-3">
             <Async state={queue} retry={reloadQ} empty={!queue.loading && !ql.length ? <EmptyState title="Queue is clear" description="No listings are waiting for review." /> : null}>
               {ql.map((l) => <ListingRow key={l._id} l={l} busy={a.busy} onApprove={a.approve} onReject={a.reject} onDelete={a.remove} />)}
             </Async>
           </div>
         </SectionCard>
-        <SectionCard title="Reports" aside={<button type="button" onClick={() => goto("reports")} className="text-[13px] font-semibold hover:text-red">{reports.data?.total ?? 0} open &rarr;</button>}>
+        <SectionCard title="Reports" aside={<button type="button" onClick={() => goto("reports")} className="text-[13px] font-semibold hover:text-red-text">{reports.data?.total ?? 0} open &rarr;</button>}>
           <div className="mt-3 flex flex-col gap-3">
             <Async state={reports} retry={reloadR} empty={!reports.loading && !rl.length ? <p className="text-sm text-ink-3">No open reports.</p> : null}>
               {rl.map((r) => <ReportItem key={r._id} r={r} />)}

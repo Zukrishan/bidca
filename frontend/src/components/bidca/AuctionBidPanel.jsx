@@ -9,13 +9,14 @@ import axios from "axios";
 import { toast } from "sonner";
 import { Heart, Timer, Tag, HandCoins } from "lucide-react";
 import { API, useAuth, formatApiErrorDetail, formatCAD } from "../../App";
-import Countdown from "./Countdown";
+import TimerBoxes from "./TimerBoxes";
 import useCountdown from "../../hooks/useCountdown";
+import Price from "./Price";
 import StatusPill from "./StatusPill";
-import { formatDate, maskName } from "../../lib/format";
+import { formatDate, lotFacts, maskName } from "../../lib/format";
 import { ConfirmDialog, SnipeDialog, OfferDialog } from "./AuctionDialogs";
 
-const OUTLINE = "flex h-[46px] flex-[1_1_140px] items-center justify-center gap-2 rounded-xl border border-line-strong bg-white font-semibold text-ink hover:bg-wash";
+const OUTLINE = "flex h-[46px] flex-[1_1_140px] items-center justify-center gap-2 rounded-xl border border-line-strong bg-card font-semibold text-ink hover:bg-wash";
 
 export default function AuctionBidPanel({ listing, isWatching, onWatch, onChanged, requireAuth }) {
   const navigate = useNavigate();
@@ -73,27 +74,21 @@ export default function AuctionBidPanel({ listing, isWatching, onWatch, onChange
   const sold = ["sold"].includes(listing.status);
 
   return (
-    <div className="rounded-[20px] border border-[#e6e6e6] p-5 sm:p-6">
-      <div className="flex items-end justify-between gap-4">
+    <div className="rounded-2xl bg-card p-5 sm:p-7" data-testid="bid-panel">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
         <div>
-          <div className="text-[13px] text-ink-3">{isFixed ? "Price" : sold ? "Sold for" : "Current bid"}</div>
-          <div className="mt-0.5 font-mono text-[32px] font-semibold tracking-[-0.02em] sm:text-[40px]" data-testid="current-bid">{formatCAD(sold && listing.sold_price ? listing.sold_price : current)}</div>
+          <div className="text-[15px] text-ink-2" data-testid="bid-label">{isFixed ? "Price" : sold ? "Sold for" : lotFacts(listing).priceLabel}</div>
+          <div className="mt-1" data-testid="current-bid"><Price size="xl" amount={sold && listing.sold_price ? listing.sold_price : current} live={listing.justBid} /></div>
           {!isFixed && (
-            <div className="mt-0.5 text-[13px] text-ink-2">
+            <div className="mt-1.5 text-[15px] text-ink-2">
               {listing.bid_count} {listing.bid_count === 1 ? "bid" : "bids"}{listing.highest_bidder_name ? ` · leading: ${mine ? "you" : maskName(listing.highest_bidder_name)}` : ""}
             </div>
           )}
         </div>
-        {!isFixed && (
-          <div className="text-right">
-            <div className="text-[13px] text-ink-3">{live ? "Time left" : "Status"}</div>
-            <div className="mt-1 text-[22px] font-semibold">
-              {live ? <Countdown endTime={listing.end_time} className="text-[22px] font-semibold" /> : <StatusPill status={sold ? "sold" : listing.status === "unsold" ? "unsold" : "ended"} />}
-            </div>
-            {listing.end_time && <div className="mt-1 text-xs text-ink-3">{live ? "Ends" : "Ended"} {formatDate(listing.end_time, { time: true })}</div>}
-          </div>
-        )}
+        {!isFixed && !live && <StatusPill status={sold ? "sold" : listing.status === "unsold" ? "unsold" : "ended"} />}
       </div>
+      {!isFixed && live && <div className="mt-5"><TimerBoxes endTime={listing.end_time} /></div>}
+      {!isFixed && listing.end_time && <div className="mt-2.5 text-[14px] text-ink-2">{live ? "Ends" : "Ended"} {formatDate(listing.end_time, { time: true })}</div>}
 
       {!live && (
         <p className="mb-0 mt-5 rounded-xl bg-surface p-4 text-sm text-ink-2" role="status">
@@ -107,16 +102,16 @@ export default function AuctionBidPanel({ listing, isWatching, onWatch, onChange
           <div className="my-5 h-px bg-line" />
           {mine && <p className="mb-3 mt-0 rounded-lg bg-ok-bg px-3 py-2 text-sm font-medium text-ok-fg" role="status">You are the highest bidder.</p>}
           <form onSubmit={submitBid}>
-            <label htmlFor="maxbid" className="text-sm font-semibold">Your maximum bid</label>
+            <label htmlFor="maxbid" className="text-[16px] font-semibold">Your maximum bid</label>
             <div className="mt-2 flex gap-2.5">
-              <div className="flex h-[52px] min-w-0 flex-1 items-center gap-1.5 rounded-xl border-[1.5px] border-ink px-3.5 focus-within:ring-2 focus-within:ring-ink/20">
+              <div className="flex h-[52px] min-w-0 flex-1 items-center gap-1.5 rounded-xl border-2 border-ink px-3.5 focus-within:ring-2 focus-within:ring-ink/20">
                 <span className="font-mono text-ink-3">$</span>
                 <input id="maxbid" inputMode="decimal" value={amount} onChange={(e) => { setTouched(true); setAmount(e.target.value); }}
-                  className="min-w-0 flex-1 border-0 bg-transparent font-mono text-lg font-semibold outline-none" aria-describedby="bid-help" />
+                  className="min-w-0 flex-1 border-0 bg-transparent font-mono text-[20px] font-semibold outline-none" aria-describedby="bid-help" />
               </div>
-              <button type="submit" className="h-[52px] rounded-xl bg-red px-5 text-base font-semibold text-white hover:bg-red-text sm:px-6">Place bid</button>
+              <button type="submit" className="h-[52px] rounded-xl bg-red px-5 text-base font-semibold text-white hover:bg-red-deep sm:px-6">Place bid</button>
             </div>
-            <p id="bid-help" className="mb-0 mt-2.5 text-[13px] text-ink-2">
+            <p id="bid-help" className="mb-0 mt-3 text-[15px] leading-[1.45] text-ink-2">
               Enter <strong className="font-mono">{formatCAD(minBid)}</strong> or more. We bid for you in {formatCAD(increment)} steps, only as high as needed, up to your maximum.
             </p>
           </form>
@@ -126,7 +121,7 @@ export default function AuctionBidPanel({ listing, isWatching, onWatch, onChange
       {live && (
         <div className="mt-[18px] flex flex-wrap gap-2.5">
           {binPrice && (
-            <button type="button" onClick={guard(() => setConfirm("buy"))} className="flex h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-ink font-semibold text-white hover:bg-ink/85">
+            <button type="button" onClick={guard(() => setConfirm("buy"))} className="flex h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-ink font-semibold text-on-ink hover:bg-ink-2">
               <Tag size={18} aria-hidden="true" />{isFixed ? "Buy now" : "Buy It Now"} <span className="font-mono">{formatCAD(binPrice)}</span>
             </button>
           )}
@@ -134,14 +129,14 @@ export default function AuctionBidPanel({ listing, isWatching, onWatch, onChange
             <button type="button" onClick={guard(() => setOffer(true))} className={OUTLINE}><HandCoins size={18} aria-hidden="true" />Make offer</button>
           )}
           <button type="button" onClick={onWatch} aria-pressed={isWatching} className={OUTLINE}>
-            <Heart size={18} aria-hidden="true" className={isWatching ? "fill-red text-red" : ""} />{isWatching ? "Watching" : "Watch"}
+            <Heart size={18} aria-hidden="true" className={isWatching ? "fill-red text-red-text" : ""} />{isWatching ? "Watching" : "Watch"}
           </button>
           {!isFixed && <button type="button" onClick={guard(() => setSnipe(true))} className={OUTLINE}><Timer size={18} aria-hidden="true" />Snipe at the end</button>}
         </div>
       )}
       {!live && (
         <div className="mt-4 flex"><button type="button" onClick={onWatch} aria-pressed={isWatching} className={OUTLINE}>
-          <Heart size={18} aria-hidden="true" className={isWatching ? "fill-red text-red" : ""} />{isWatching ? "Watching" : "Watch"}
+          <Heart size={18} aria-hidden="true" className={isWatching ? "fill-red text-red-text" : ""} />{isWatching ? "Watching" : "Watch"}
         </button></div>
       )}
 

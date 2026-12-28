@@ -9,7 +9,7 @@
 import React, { useId } from "react";
 
 const CONTROL =
-  "w-full rounded-[10px] border bg-white px-3.5 text-[15px] text-ink placeholder:text-ink-3 outline-none transition-colors focus:border-ink focus:ring-1 focus:ring-ink disabled:bg-surface disabled:text-ink-3";
+  "w-full rounded-lg border bg-card px-3.5 text-[15px] text-ink placeholder:text-ink-3 outline-none transition-colors focus:border-ink focus:ring-1 focus:ring-ink disabled:bg-surface disabled:text-ink-3";
 
 export default function Field({
   label,

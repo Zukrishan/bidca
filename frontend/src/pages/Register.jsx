@@ -121,7 +121,7 @@ export default function Register() {
           </div>
         </div>
         <button type="submit" disabled={busy} data-testid="register-submit"
-          className="inline-flex h-[50px] w-full items-center justify-center rounded-full bg-red text-base font-semibold text-white transition-colors hover:bg-red-text disabled:opacity-50">
+          className="inline-flex h-[50px] w-full items-center justify-center rounded-md bg-ink text-base font-semibold text-on-ink transition-colors hover:bg-ink-2 disabled:opacity-50">
           {busy ? "Creating account..." : "Create account"}
         </button>
       </form>

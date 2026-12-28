@@ -40,10 +40,10 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)
 export default function Legal({ doc = "terms" }) {
   const current = DOCS[doc] || DOCS.terms;
   return (
-    <div className="flex min-h-screen flex-col bg-white font-sans text-ink">
+    <div className="flex min-h-screen flex-col bg-page font-sans text-ink">
       <Navbar />
       <main className="flex-1" data-testid={`legal-${doc}`}>
-        <div className="mx-auto grid max-w-[1280px] items-start gap-8 px-5 pb-[72px] pt-10 sm:px-8 md:pt-16 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-16">
+        <div className="mx-auto grid max-w-[1440px] items-start gap-8 px-5 pb-[72px] pt-10 sm:px-8 md:pt-16 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-16">
           <nav aria-label="Legal" className="flex flex-col gap-1 text-[15px] lg:sticky lg:top-6">
             <div className="flex gap-1 lg:flex-col">
               {Object.entries(DOCS).map(([key, d]) => {
@@ -53,14 +53,14 @@ export default function Legal({ doc = "terms" }) {
                     key={key}
                     to={d.path}
                     aria-current={on ? "page" : undefined}
-                    className={`rounded-[10px] px-3.5 py-2.5 ${on ? "bg-wash font-semibold" : "hover:bg-surface"}`}
+                    className={`rounded-lg px-3.5 py-2.5 ${on ? "bg-wash font-semibold" : "hover:bg-surface"}`}
                   >
                     {d.title}
                   </Link>
                 );
               })}
             </div>
-            <div className="mt-5 hidden px-3.5 text-xs uppercase tracking-[0.12em] text-ink-3 lg:block">On this page</div>
+            <div className="mt-5 hidden px-3.5 text-[13px] text-ink-3 lg:block">On this page</div>
             <div className="hidden flex-col lg:flex">
               {current.sections.map(([h]) => (
                 <a key={h} href={`#${slug(h)}`} className="px-3.5 py-1.5 text-sm text-ink-2 hover:text-ink">{h}</a>
@@ -68,16 +68,16 @@ export default function Legal({ doc = "terms" }) {
             </div>
           </nav>
           <article className="max-w-[720px]">
-            <p className="mb-4 text-[13px] font-semibold uppercase tracking-[0.14em] text-red">Legal</p>
-            <h1 className="m-0 font-display text-[36px] font-extrabold leading-[1.02] tracking-[-0.035em] md:text-5xl">{current.title}</h1>
+            <p className="mb-4 text-[13px] font-semibold text-red-text">Legal</p>
+            <h1 className="m-0 type-page">{current.title}</h1>
             <p className="mt-3.5 text-ink-3">Last updated December 18, 2026</p>
             {current.sections.map(([h, p]) => (
               <section key={h} id={slug(h)} className="mt-9 scroll-mt-6">
-                <h2 className="mb-2.5 font-display text-[22px] font-bold tracking-[-0.02em]">{h}</h2>
-                <p className="m-0 text-base leading-[1.7] text-[#333]">{p}</p>
+                <h2 className="mb-2.5 type-block">{h}</h2>
+                <p className="m-0 text-base leading-[1.7] text-ink">{p}</p>
               </section>
             ))}
-            <p className="mt-10 rounded-[14px] bg-warn-bg px-5 py-4 text-sm text-warn-fg" role="note" data-testid="legal-placeholder-notice">
+            <p className="mt-10 rounded-lg bg-warn-bg px-5 py-4 text-sm text-warn-fg" role="note" data-testid="legal-placeholder-notice">
               Placeholder terms &mdash; to be reviewed by a lawyer before launch. This text is for layout and may change.
             </p>
           </article>

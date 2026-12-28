@@ -32,6 +32,7 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 import Spinner from "./components/bidca/Spinner";
 import VerifyEmailBanner from "./components/bidca/VerifyEmailBanner";
 import usePageTitle from "./hooks/usePageTitle";
+import { useTheme } from "./lib/theme";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || window.location.origin;
 export const API = `${BACKEND_URL}/api`;
@@ -181,6 +182,11 @@ function PageFallback() {
   return <Spinner fullPage />;
 }
 
+function ThemedToaster() {
+  const { theme } = useTheme();
+  return <Toaster position="top-right" richColors theme={theme === "night" ? "dark" : "light"} />;
+}
+
 // App Component
 function App() {
   return (
@@ -188,7 +194,7 @@ function App() {
       <AuthProvider>
         <ScrollToTop />
         <RouteTitle />
-        <Toaster position="top-right" richColors />
+        <ThemedToaster />
         <VerifyEmailBanner />
         <Suspense fallback={<PageFallback />}>
         <Routes>

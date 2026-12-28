@@ -18,12 +18,12 @@ function Picker({ title, hint, Icon, file, onPick, inputId }) {
   }, [file]);
   return (
     <section className="rounded-2xl border border-line p-6">
-      <h2 className="text-[17px] font-semibold">{title}</h2>
+      <h2 className="font-sans text-[17px] font-semibold">{title}</h2>
       <p className="mb-4 mt-1.5 text-sm text-ink-3">{hint}</p>
       <input ref={ref} id={inputId} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only"
         onChange={(e) => onPick(e.target.files?.[0] || null)} aria-label={title} />
       {file ? (
-        <div className="flex items-center gap-3.5 rounded-[14px] bg-wash p-4">
+        <div className="flex items-center gap-3.5 rounded-lg bg-wash p-4">
           {preview && <img src={preview} alt="" className="h-16 w-16 flex-none rounded-lg object-cover" />}
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-semibold">{file.name}</div>
@@ -33,7 +33,7 @@ function Picker({ title, hint, Icon, file, onPick, inputId }) {
         </div>
       ) : (
         <button type="button" onClick={() => ref.current?.click()}
-          className="flex h-[188px] w-full flex-col items-center justify-center gap-2 rounded-[14px] border-[1.5px] border-dashed border-[#c9c9c9] bg-surface text-ink-2 hover:border-ink">
+          className="flex h-[188px] w-full flex-col items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-line-strong bg-surface text-ink-2 hover:border-ink">
           <Icon className="h-7 w-7" strokeWidth={1.6} aria-hidden="true" />
           <span className="text-sm font-semibold">Choose a photo</span>
           <span className="text-xs text-ink-3">JPG, PNG or WEBP, up to 10 MB</span>
@@ -89,10 +89,10 @@ export default function Verification() {
   const rejected = !verified && !pending && status?.submission?.status === "rejected";
   const submittedAt = status?.submission?.created_at;
 
-  const steps = [["Upload documents", !verified && !pending], ["Admin review", pending], ["Verified", verified]];
+  const steps = [["Upload documents", !verified && !pending], ["Admin review", pending], ["ID checked", verified]];
 
   return (
-    <AppShell title="Verify your identity" subtitle="Verified seller">
+    <AppShell title="Verify your identity" subtitle="ID check">
       <div className="max-w-[1000px]">
         <p className="max-w-[620px] text-[17px] leading-relaxed text-ink-2">
           Upload a government photo ID and a selfie. An admin checks them by hand, usually within one business day. It's optional: sellers who pass get an "ID checked" badge on their profile and listings.
@@ -100,8 +100,8 @@ export default function Verification() {
 
         <ol className="mt-7 flex flex-wrap gap-2 text-sm">
           {steps.map(([label, on], i) => (
-            <li key={label} className={`flex items-center gap-2 rounded-full py-2 pl-2 pr-3.5 ${on ? "bg-ink text-white" : "bg-wash text-ink-2"}`}>
-              <span className={`flex h-6 w-6 items-center justify-center rounded-full font-mono text-xs ${on ? "bg-red" : "bg-white"}`}>{i + 1}</span>
+            <li key={label} className={`flex items-center gap-2 rounded-md py-2 pl-2 pr-3.5 ${on ? "bg-ink text-on-ink" : "bg-wash text-ink-2"}`}>
+              <span className={`flex h-6 w-6 items-center justify-center rounded-full font-mono text-xs ${on ? "bg-card text-ink" : "bg-card"}`}>{i + 1}</span>
               {label}
             </li>
           ))}
@@ -118,7 +118,7 @@ export default function Verification() {
         {status && verified && (
           <div className="mt-8 flex items-start gap-3 rounded-2xl bg-ok-bg p-5 text-sm leading-relaxed text-ok-fg" data-testid="verify-verified">
             <ShieldCheck className="mt-0.5 h-5 w-5 flex-none" aria-hidden="true" />
-            <div><strong className="mb-1 block text-[15px]">Verified</strong>Your badge now shows on all your listings and your profile.</div>
+            <div><strong className="mb-1 block text-[15px]">ID checked</strong>Your badge now shows on all your listings and your profile.</div>
           </div>
         )}
 
@@ -149,7 +149,7 @@ export default function Verification() {
                   Your documents are seen only by BidCa admins.
                 </p>
                 <button type="submit" disabled={busy || !idFile || !selfie} data-testid="verify-submit"
-                  className="inline-flex h-[50px] items-center justify-center rounded-full bg-red px-7 text-base font-semibold text-white hover:bg-red-text disabled:opacity-50">
+                  className="inline-flex h-[50px] items-center justify-center rounded-md bg-ink px-7 text-base font-semibold text-on-ink hover:bg-ink-2 disabled:opacity-50">
                   {busy ? "Uploading..." : rejected ? "Resubmit for review" : "Submit for review"}
                 </button>
               </div>
