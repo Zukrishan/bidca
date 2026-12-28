@@ -56,25 +56,25 @@ export default function Contact() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-white font-sans text-ink">
+    <div className="flex min-h-screen flex-col bg-page font-sans text-ink">
       <Navbar />
       <main className="flex-1" data-testid="contact-page">
-        <section className="mx-auto grid max-w-[1280px] items-start gap-10 px-5 pb-[72px] pt-12 sm:px-8 md:pt-[72px] lg:grid-cols-[1fr_1.1fr] lg:gap-16">
+        <section className="mx-auto grid max-w-[1440px] items-start gap-10 px-5 pb-[72px] pt-12 sm:px-8 md:pt-[72px] lg:grid-cols-[1fr_1.1fr] lg:gap-16">
           <div>
-            <p className="mb-4 text-[13px] font-semibold uppercase tracking-[0.14em] text-red">Contact</p>
-            <h1 className="m-0 font-display text-[40px] font-extrabold leading-[1.02] tracking-[-0.035em] md:text-[56px]">We're here to help.</h1>
+            <p className="mb-4 text-[13px] font-semibold text-red-text">Contact</p>
+            <h1 className="m-0 type-page">We're here to help.</h1>
             <p className="mt-5 text-lg leading-relaxed text-ink-2">Questions about a listing, an account, or a problem with a trade. We reply within one business day.</p>
             <dl className="mt-10 flex flex-col gap-6">
               <div>
-                <dt className="text-xs uppercase tracking-[0.12em] text-ink-3">Email</dt>
-                <dd className="m-0 mt-1.5 text-lg font-semibold"><a href="mailto:support@bidca.ca" className="hover:text-red">support@bidca.ca</a></dd>
+                <dt className="text-[13px] text-ink-3">Email</dt>
+                <dd className="m-0 mt-1.5 text-lg font-semibold"><a href="mailto:support@bidca.ca" className="hover:text-red-text">support@bidca.ca</a></dd>
               </div>
               <div>
-                <dt className="text-xs uppercase tracking-[0.12em] text-ink-3">Hours</dt>
+                <dt className="text-[13px] text-ink-3">Hours</dt>
                 <dd className="m-0 mt-1.5 text-lg">Mon-Fri, 9 AM - 5 PM PT</dd>
               </div>
               <div>
-                <dt className="text-xs uppercase tracking-[0.12em] text-ink-3">Before you write</dt>
+                <dt className="text-[13px] text-ink-3">Before you write</dt>
                 <dd className="m-0 mt-1.5">
                   <Link to="/how-it-works" className="underline">How it works</Link> · <Link to="/safety" className="underline">Safety tips</Link>
                 </dd>
@@ -85,12 +85,12 @@ export default function Contact() {
           {sent ? (
             <div className="rounded-3xl border border-line p-6 text-center sm:p-9" role="status" data-testid="contact-success">
               <CheckCircle2 size={40} strokeWidth={1.5} className="mx-auto text-ok-fg" aria-hidden="true" />
-              <h2 className="mt-4 font-display text-2xl font-bold tracking-[-0.02em]">Message sent</h2>
+              <h2 className="mt-4 type-section">Message sent</h2>
               <p className="mx-auto mt-2 max-w-sm text-ink-2">Thanks, {form.name.split(" ")[0] || "friend"}. We will reply to {form.email} within one business day.</p>
               <button
                 type="button"
                 onClick={() => { setSent(false); setTouched({}); setForm((f) => ({ ...f, message: "" })); }}
-                className="mt-6 rounded-full border border-line-strong px-6 py-2.5 text-sm font-semibold hover:bg-wash"
+                className="mt-6 rounded-md border border-line-strong px-6 py-2.5 text-sm font-semibold hover:bg-wash"
               >
                 Send another message
               </button>
@@ -119,7 +119,7 @@ export default function Contact() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="h-[52px] self-start rounded-full bg-ink px-7 text-base font-semibold text-white hover:bg-ink-2 disabled:opacity-60"
+                className="h-[52px] self-start rounded-md bg-ink px-7 text-base font-semibold text-on-ink hover:bg-ink-2 disabled:opacity-60"
               >
                 {submitting ? "Sending..." : "Send message"}
               </button>

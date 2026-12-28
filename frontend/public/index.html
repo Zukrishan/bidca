@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="theme-color" content="#ffffff" />
+        <meta name="theme-color" content="#14070a" />
         <title>BidCa | British Columbia's auction house</title>
         <meta name="description" content="Bid on and sell local items across British Columbia. Proxy bidding, verified sellers and every listing reviewed. Open to BC residents." />
         <link rel="canonical" href="https://bidca.ca/" />
@@ -25,18 +25,19 @@
         <link rel="apple-touch-icon" href="%PUBLIC_URL%/apple-touch-icon.png" />
         <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
 
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" />
-        <link rel="preload" as="image" href="%PUBLIC_URL%/logo_bidca.png" />
+        <!-- Theme, set before the first paint so the page never flashes the wrong colours. Night unless the visitor chose light. -->
+        <script>try{var t=localStorage.getItem("bidca:theme")}catch(e){}(function(){var n=t!=="light";document.documentElement.classList.toggle("dark",n);document.querySelector('meta[name="theme-color"]').content=n?"#14070a":"#fff6f2"})();</script>
+        <!-- Plus Jakarta Sans (SIL Open Font License, see /fonts/LICENSE.txt), served from this site. -->
+        <link rel="preload" href="%PUBLIC_URL%/fonts/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin />
+        <style>@font-face { font-family: "Plus Jakarta Sans"; font-weight: 200 800; font-display: swap; src: url("%PUBLIC_URL%/fonts/plus-jakarta-sans.woff2") format("woff2"); }</style>
         <script>window.addEventListener("error",function(e){if(e.error instanceof DOMException&&e.error.name==="DataCloneError"&&e.message&&e.message.includes("PerformanceServerTiming")){e.stopImmediatePropagation();e.preventDefault()}},true);</script>
         <style>
             /* BidCa page loader: shown in #root until React draws the page, and reused by the app
                (Spinner fullPage, route changes). Fades in after 150ms so fast loads never flash it. */
-            .boot{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:#fff;animation:boot-in .3s ease .15s both}
+            .boot{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:#ffe4e1;animation:boot-in .3s ease .15s both}
             .boot--inline{position:static;inset:auto;min-height:60vh;background:transparent}
-            .boot img{display:block;height:46px;width:auto}
-            .boot-bar{position:relative;width:132px;height:3px;border-radius:3px;background:#eeeeec;overflow:hidden}
+            .dark .boot{background:#1c0a0d}.dark .boot--inline{background:transparent}.boot img{height:46px;width:auto}.boot .logo-night,.dark .boot .logo-light{display:none}.boot .logo-light,.dark .boot .logo-night{display:block}
+            .boot-bar{position:relative;width:132px;height:3px;border-radius:3px;background:rgba(227,27,35,.22);overflow:hidden}
             .boot-bar::after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;border-radius:3px;background:#E31B23;animation:boot-sweep 1.1s cubic-bezier(.4,0,.2,1) infinite}
             @keyframes boot-sweep{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
             @keyframes boot-in{from{opacity:0}to{opacity:1}}
@@ -45,6 +46,6 @@
     </head>
     <body>
         <noscript>BidCa needs JavaScript to run. Please turn it on and reload the page.</noscript>
-        <div id="root"><div class="boot" role="status" aria-label="Loading BidCa"><img src="%PUBLIC_URL%/logo_bidca.png" alt="BidCa.ca" /><div class="boot-bar"></div></div></div>
+        <div id="root"><div class="boot" role="status" aria-label="Loading BidCa"><img class="logo-light" src="%PUBLIC_URL%/logo_bidca.png" alt="BidCa.ca" /><img class="logo-night" src="%PUBLIC_URL%/logo_bidca_night.png" alt="BidCa.ca" /><div class="boot-bar"></div></div></div>
     </body>
 </html>

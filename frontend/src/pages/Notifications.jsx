@@ -112,7 +112,7 @@ export default function Notifications() {
   }, [items]);
 
   const actions = (
-    <button type="button" onClick={markAll} disabled={!unread} className="h-[42px] rounded-full border border-line-strong bg-white px-[18px] text-sm font-semibold text-ink hover:border-ink disabled:cursor-not-allowed disabled:text-ink-3 disabled:hover:border-line-strong">
+    <button type="button" onClick={markAll} disabled={!unread} className="h-[42px] rounded-md border border-line-strong bg-card px-[18px] text-sm font-semibold text-ink hover:border-ink disabled:cursor-not-allowed disabled:text-ink-3 disabled:hover:border-line-strong">
       Mark all as read
     </button>
   );
@@ -125,7 +125,7 @@ export default function Notifications() {
         ) : error ? (
           <div className="rounded-2xl border border-line p-10 text-center" role="alert">
             <p className="text-ink-2">We could not load your notifications.</p>
-            <button type="button" onClick={load} className="mt-4 h-11 rounded-full bg-ink px-6 text-sm font-semibold text-white">Try again</button>
+            <button type="button" onClick={load} className="mt-4 h-11 rounded-md bg-ink px-6 text-sm font-semibold text-on-ink">Try again</button>
           </div>
         ) : items.length === 0 ? (
           <EmptyState icon={Bell} title="You're all caught up" description="Bids, offers, wins and account updates will show up here." />
@@ -133,7 +133,7 @@ export default function Notifications() {
           <>
             {groups.map(([day, list]) => (
               <section key={day} aria-label={day}>
-                <h2 className="mb-1.5 mt-8 text-xs font-semibold uppercase tracking-[0.14em] text-ink-3 first:mt-0">{day}</h2>
+                <h2 className="font-sans mb-1.5 mt-8 text-[13px] font-semibold text-ink-3 first:mt-0">{day}</h2>
                 <ul className="m-0 list-none p-0">
                   {list.map((n) => {
                     const [Icon, tone] = TYPES[n.type] || [Bell, "ink"];
@@ -142,7 +142,7 @@ export default function Notifications() {
                         <button
                           type="button"
                           onClick={() => open(n)}
-                          className={`-mx-3.5 flex w-[calc(100%+28px)] items-start gap-4 rounded-[14px] px-3.5 py-4 text-left hover:bg-surface ${n.read ? "" : "bg-surface"}`}
+                          className={`-mx-3.5 flex w-[calc(100%+28px)] items-start gap-4 rounded-lg px-3.5 py-4 text-left hover:bg-surface ${n.read ? "" : "bg-surface"}`}
                         >
                           <span className={`flex h-10 w-10 flex-none items-center justify-center rounded-full ${TONE[tone]}`}>
                             <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
@@ -161,7 +161,7 @@ export default function Notifications() {
             ))}
             {hasMore && (
               <div className="mt-8 flex justify-center">
-                <button type="button" onClick={loadMore} disabled={more} className="h-11 rounded-full border border-line-strong px-6 text-sm font-semibold text-ink hover:border-ink disabled:opacity-60">
+                <button type="button" onClick={loadMore} disabled={more} className="h-11 rounded-md border border-line-strong px-6 text-sm font-semibold text-ink hover:border-ink disabled:opacity-60">
                   {more ? "Loading..." : "Load more"}
                 </button>
               </div>

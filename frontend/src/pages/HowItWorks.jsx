@@ -21,7 +21,7 @@ const FAQ = [
   ["Does BidCa handle payment?", "No. BidCa is a listing and matching service. We do not process payments, hold money or act as escrow. The buyer and seller arrange payment and pickup or shipping directly, and each exchange is an agreement between the two of them."],
   ["What is a reserve price?", "The lowest price a seller will accept. It stays hidden; buyers only see whether it has been met. If it is not met, the item does not sell."],
   ["How does sniping work?", "Schedule a bid and BidCa places it a few seconds before the auction closes, so nobody has time to respond."],
-  ["Why do sellers need ID verification?", "A government ID and selfie are checked by an admin before you can sell, which helps keep buyers safe."],
+  ["Do sellers need to verify their ID?", "No, it's optional. Sellers who upload a government ID and selfie get an ID checked badge once an admin approves them. The Verified badge is separate: it's earned after 2 completed exchanges."],
 ];
 const EXAMPLE = [
   ["$1,800", "L***l bids with a max of $2,400. The price shows the starting bid, $1,800.", false],
@@ -31,13 +31,13 @@ const EXAMPLE = [
 
 function Steps({ title, steps, tinted }) {
   return (
-    <div className={`rounded-3xl border border-line p-6 sm:p-9 ${tinted ? "bg-surface" : "bg-white"}`}>
-      <h2 className="mb-6 font-display text-[28px] font-bold tracking-[-0.02em]">{title}</h2>
+    <div className={`rounded-3xl border border-line p-6 sm:p-9 ${tinted ? "bg-surface" : "bg-card"}`}>
+      <h2 className="mb-6 type-section">{title}</h2>
       {steps.map(([n, t, d]) => (
-        <div key={n} className={`flex gap-[18px] border-t py-[18px] ${tinted ? "border-line" : "border-[#f0f0f0]"}`}>
-          <span className="w-6 flex-none font-mono text-sm text-red">{n}</span>
+        <div key={n} className={`flex gap-[18px] border-t py-[18px] ${tinted ? "border-line" : "border-line"}`}>
+          <span className="w-6 flex-none font-mono text-sm text-red-text">{n}</span>
           <div>
-            <h3 className="m-0 text-[17px] font-semibold">{t}</h3>
+            <h3 className="font-sans m-0 text-[17px] font-semibold">{t}</h3>
             <p className="mt-1.5 leading-relaxed text-ink-2">{d}</p>
           </div>
         </div>
@@ -48,20 +48,20 @@ function Steps({ title, steps, tinted }) {
 
 export default function HowItWorks() {
   return (
-    <div className="flex min-h-screen flex-col bg-white font-sans text-ink">
+    <div className="flex min-h-screen flex-col bg-page font-sans text-ink">
       <Navbar />
       <main className="flex-1" data-testid="how-it-works">
-        <section className="mx-auto max-w-[1280px] px-5 pb-12 pt-12 sm:px-8 md:pt-[72px]">
-          <p className="mb-4 text-[13px] font-semibold uppercase tracking-[0.14em] text-red">How it works</p>
-          <h1 className="m-0 max-w-[820px] font-display text-[40px] font-extrabold leading-[1.02] tracking-[-0.035em] md:text-[56px]">Auctions, without the guesswork.</h1>
+        <section className="mx-auto max-w-[1440px] px-5 pb-12 pt-12 sm:px-8 md:pt-[72px]">
+          <p className="mb-4 text-[13px] font-semibold text-red-text">How it works</p>
+          <h1 className="m-0 max-w-[820px] type-page">Auctions, without the guesswork.</h1>
           <p className="mt-5 max-w-[640px] text-lg leading-relaxed text-ink-2 md:text-[19px]">Everything you need to know about bidding, winning and selling on BidCa, in two minutes.</p>
         </section>
-        <section className="mx-auto grid max-w-[1280px] gap-6 px-5 pb-16 sm:px-8 md:grid-cols-2">
+        <section className="mx-auto grid max-w-[1440px] gap-6 px-5 pb-16 sm:px-8 md:grid-cols-2">
           <Steps title="For buyers" steps={BUY} />
           <Steps title="For sellers" steps={SELL} tinted />
         </section>
-        <section className="mx-auto max-w-[1280px] px-5 pb-[72px] sm:px-8">
-          <h2 className="mb-2 font-display text-[28px] font-bold tracking-[-0.02em]">Proxy bidding, by example</h2>
+        <section className="mx-auto max-w-[1440px] px-5 pb-[72px] sm:px-8">
+          <h2 className="mb-2 type-section">Proxy bidding, by example</h2>
           <p className="mb-6 text-ink-2">Fender Stratocaster, starting at $1,800 with $250 steps.</p>
           <div className="grid border-t border-ink md:grid-cols-3">
             {EXAMPLE.map(([amt, text, hot]) => (
@@ -72,8 +72,8 @@ export default function HowItWorks() {
             ))}
           </div>
         </section>
-        <section className="mx-auto max-w-[1280px] px-5 pb-[72px] sm:px-8">
-          <h2 className="mb-5 font-display text-[28px] font-bold tracking-[-0.02em]">Questions</h2>
+        <section className="mx-auto max-w-[1440px] px-5 pb-[72px] sm:px-8">
+          <h2 className="mb-5 type-section">Questions</h2>
           {FAQ.map(([q, a]) => (
             <details key={q} className="group border-t border-line py-[18px]">
               <summary className="cursor-pointer text-[17px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink">{q}</summary>

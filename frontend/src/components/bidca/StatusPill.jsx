@@ -39,7 +39,7 @@ export default function StatusPill({ status, label, className = "" }) {
   const [text, tone] = MAP[key] || [String(status || "").replace(/_/g, " "), "dim"];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-semibold leading-none ${TONES[tone]} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[13px] font-semibold leading-none ${TONES[tone]} ${className}`}
       data-testid="status-pill"
     >
       <span className="h-[7px] w-[7px] rounded-full bg-current" aria-hidden="true" />

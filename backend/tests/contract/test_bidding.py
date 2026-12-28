@@ -450,3 +450,23 @@ def test_listings_filter_by_seller(seller, admin, buyer1):
     assert any(x["_id"] == lst["_id"] for x in rows)
     none = new_client().get("/api/listings", params={"seller_id": buyer1.id}).json()
     assert all(x["seller_id"] == buyer1.id for x in none["listings"])
+
+
+# ---------------- latest bids for the home page ----------------
+
+def test_listing_bids_are_masked_and_do_not_count_a_view(seller, admin, buyer1, buyer2, anon):
+    lst = active_listing(seller, admin)
+    views = get_listing(lst["_id"])["views_count"]
+    assert anon.get(f"/api/listings/{lst['_id']}/bids").json() == {"bids": []}
+    price = lst["starting_bid"]
+    assert buyer1.post(f"/api/listings/{lst['_id']}/bid", json={"max_bid": price}).status_code == 200
+    assert buyer2.post(f"/api/listings/{lst['_id']}/bid", json={"max_bid": price + 50}).status_code == 200
+    bids = anon.get(f"/api/listings/{lst['_id']}/bids?limit=1").json()["bids"]
+    assert len(bids) == 1 and bids[0]["amount"] >= price
+    assert set(bids[0]) == {"amount", "bidder_name", "created_at"} and "***" in bids[0]["bidder_name"]
+    assert get_listing(lst["_id"])["views_count"] == views + 1  # only the two GET /listings/{id} calls count
+
+
+def test_listing_bids_hidden_until_live(seller, anon):
+    pending = create_listing(seller)
+    assert anon.get(f"/api/listings/{pending['_id']}/bids").json() == {"bids": []}

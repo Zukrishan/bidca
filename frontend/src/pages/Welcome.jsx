@@ -71,12 +71,12 @@ export default function Welcome() {
   const first = (user?.display_name || user?.full_name || "").split(/\s+/)[0];
 
   return (
-    <div className="flex min-h-screen flex-col bg-white font-sans text-ink">
+    <div className="flex min-h-screen flex-col bg-page font-sans text-ink">
       <Navbar />
       <main className="flex-1" data-testid="welcome-page">
         <div className="mx-auto max-w-[960px] px-5 pb-16 pt-10 sm:px-8 md:pt-14">
-          <p className="mb-3 text-[13px] font-semibold uppercase tracking-[0.14em] text-red">Welcome</p>
-          <h1 className="m-0 font-display text-[34px] font-extrabold leading-[1.05] tracking-[-0.035em] md:text-5xl">
+          <p className="mb-3 text-[13px] font-semibold text-red-text">Welcome</p>
+          <h1 className="m-0 type-page">
             {first ? `Welcome to BidCa, ${first}.` : "Welcome to BidCa."}
           </h1>
           <p className="mt-4 max-w-[640px] text-lg leading-relaxed text-ink-2">
@@ -87,7 +87,7 @@ export default function Welcome() {
             className="mt-8 flex gap-4 rounded-2xl border border-ink bg-surface p-5 sm:p-6">
             <ShieldAlert className="mt-0.5 h-6 w-6 flex-none" strokeWidth={1.75} aria-hidden="true" />
             <div>
-              <h2 id="not-a-party" className="m-0 text-lg font-bold">BidCa is a listing and matching service</h2>
+              <h2 id="not-a-party" className="font-sans m-0 text-lg font-bold">BidCa is a listing and matching service</h2>
               <p className="mt-2 leading-relaxed text-ink-2">
                 We help buyers and sellers in BC find each other. BidCa is not a party to any sale, does not process payments
                 and does not hold money or act as an escrow service. Each exchange is an agreement between the buyer and the seller.
@@ -98,8 +98,8 @@ export default function Welcome() {
           <div className="mt-6 grid gap-5 md:grid-cols-3">
             {CARDS.map(({ icon: Icon, title, points }) => (
               <section key={title} className="rounded-2xl border border-line p-5 sm:p-6">
-                <Icon className="h-6 w-6 text-red" strokeWidth={1.75} aria-hidden="true" />
-                <h2 className="mb-3 mt-3 text-[17px] font-bold">{title}</h2>
+                <Icon className="h-6 w-6 text-red-text" strokeWidth={1.75} aria-hidden="true" />
+                <h2 className="font-sans mb-3 mt-3 text-[17px] font-bold">{title}</h2>
                 <ul className="m-0 flex list-disc flex-col gap-2.5 pl-5 text-[15px] leading-relaxed text-ink-2">
                   {points.map((p) => <li key={p}>{p}</li>)}
                 </ul>
@@ -109,8 +109,8 @@ export default function Welcome() {
 
           <section className="mt-6 rounded-2xl border border-line p-5 sm:p-6">
             <div className="flex items-center gap-3">
-              <Scale className="h-6 w-6 text-red" strokeWidth={1.75} aria-hidden="true" />
-              <h2 className="m-0 text-[17px] font-bold">House rules</h2>
+              <Scale className="h-6 w-6 text-red-text" strokeWidth={1.75} aria-hidden="true" />
+              <h2 className="font-sans m-0 text-[17px] font-bold">House rules</h2>
             </div>
             <ul className="mb-3 mt-3 flex list-disc flex-col gap-2 pl-5 text-[15px] leading-relaxed text-ink-2">
               {RULES.map((r) => <li key={r}>{r}</li>)}
@@ -122,11 +122,11 @@ export default function Welcome() {
           </section>
 
           <section className="mt-6 rounded-2xl border border-line p-5 sm:p-6" aria-labelledby="optional-setup">
-            <h2 id="optional-setup" className="m-0 text-[17px] font-bold">Two optional things</h2>
+            <h2 id="optional-setup" className="font-sans m-0 text-[17px] font-bold">Two optional things</h2>
             <p className="mb-5 mt-1.5 text-sm text-ink-3">You can skip both and change them any time in Settings.</p>
             <div className="grid gap-8 md:grid-cols-2">
               <div>
-                <h3 className="mb-3 text-sm font-semibold">Profile picture</h3>
+                <h3 className="font-sans mb-3 text-sm font-semibold">Profile picture</h3>
                 <AvatarUploader compact />
                 <p className="mt-2 text-[13px] text-ink-3">If you skip this, your initials are shown.</p>
               </div>
@@ -136,7 +136,7 @@ export default function Welcome() {
 
           <div className="mt-8 flex flex-wrap items-center gap-4">
             <button type="button" onClick={finish} disabled={busy} data-testid="welcome-done"
-              className="inline-flex h-[50px] items-center justify-center rounded-full bg-red px-8 text-base font-semibold text-white hover:bg-red-text disabled:opacity-50">
+              className="inline-flex h-[50px] items-center justify-center rounded-md bg-ink px-8 text-base font-semibold text-on-ink hover:bg-ink-2 disabled:opacity-50">
               {busy ? "One moment..." : "Got it, take me to BidCa"}
             </button>
             {user && user.email_verified === false && (

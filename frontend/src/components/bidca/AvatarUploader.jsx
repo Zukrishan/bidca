@@ -63,12 +63,12 @@ export default function AvatarUploader({ compact = false }) {
           aria-label="Choose a profile picture" onChange={onPick} data-testid="avatar-file" />
         <div className="flex flex-wrap gap-2.5">
           <button type="button" disabled={busy} onClick={() => inputRef.current?.click()} data-testid="avatar-upload"
-            className="h-10 rounded-full border border-line-strong px-4 text-sm font-semibold hover:bg-surface disabled:opacity-50">
+            className="h-10 rounded-md border border-line-strong px-4 text-sm font-semibold hover:bg-surface disabled:opacity-50">
             {busy ? "Working..." : user?.avatar_url ? "Change picture" : "Upload a picture"}
           </button>
           {user?.avatar_url && (
             <button type="button" disabled={busy} onClick={remove} data-testid="avatar-remove"
-              className="h-10 rounded-full px-4 text-sm font-semibold text-ink-2 underline hover:text-ink disabled:opacity-50">
+              className="h-10 rounded-md px-4 text-sm font-semibold text-ink-2 underline hover:text-ink disabled:opacity-50">
               Remove
             </button>
           )}

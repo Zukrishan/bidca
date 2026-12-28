@@ -707,6 +707,18 @@ async def get_recent_bids(limit: int = 10, session: AsyncSession = Depends(get_s
     return {"bids": bids}
 
 
+@router.get("/listings/{listing_id}/bids")
+async def get_listing_bids(listing_id: str, limit: int = 3, session: AsyncSession = Depends(get_session)):
+    """Latest bids on one live lot, names masked, for the home page. Unlike GET /listings/{id} it does not count a view."""
+    rows = (await session.execute(
+        select(Bid).join(Listing, Listing.id == Bid.listing_id)
+        .where(Bid.listing_id == listing_id, Listing.status == "active")
+        .order_by(Bid.created_at.desc()).limit(max(1, min(limit, 10)))
+    )).scalars().all()
+    return {"bids": [{"amount": float(b.amount), "bidder_name": mask_name(b.bidder_name or ""),
+                      "created_at": b.created_at.isoformat()} for b in rows]}
+
+
 @router.get("/listings/{listing_id}")
 async def get_listing(listing_id: str, request: Request, session: AsyncSession = Depends(get_session)):
     user = await get_optional_user(request)

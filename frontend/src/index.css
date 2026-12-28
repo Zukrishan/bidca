@@ -5,46 +5,76 @@
 
 body {
     margin: 0;
-    font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
 }
 
 h1, h2, h3, h4, h5, h6 {
-    font-family: 'Inter Tight', Inter, sans-serif;
+    font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
 }
 
 code {
-    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-family: ui-monospace, monospace;
 }
 
+/* Heading scale: one place to change every page's titles. Tailwind utilities still override these. */
+@layer components {
+    .type-page, .type-section, .type-block, .type-small { font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif; text-wrap: balance; }
+    .type-page { font-weight: 800; font-size: clamp(36px, 4.2vw, 72px); line-height: 1.05; letter-spacing: -0.03em; }
+    .type-section { font-weight: 800; font-size: clamp(28px, 3vw, 52px); line-height: 1.1; letter-spacing: -0.025em; }
+    .type-block { font-weight: 800; font-size: 23px; line-height: 1.2; letter-spacing: -0.015em; }
+    .type-small { font-weight: 700; font-size: 19px; line-height: 1.25; letter-spacing: -0.01em; }
+}
+
+.font-mono { font-variant-numeric: tabular-nums; }
+
+/* The two themes. Light is blush and red, never plain white; night is near-black red with cream text.
+   index.html sets .dark on <html> before the first paint; lib/theme.js switches it. Values are "R G B". */
 @layer base {
     :root {
-        --background: 0 0% 100%;
-        --foreground: 0 0% 6.7%;
-        --card: 0 0% 100%;
-        --card-foreground: 0 0% 6.7%;
-        --popover: 0 0% 100%;
-        --popover-foreground: 0 0% 6.7%;
-        --primary: 358 79% 50%;
-        --primary-foreground: 0 0% 100%;
-        --secondary: 0 0% 6.7%;
-        --secondary-foreground: 0 0% 100%;
-        --muted: 60 7% 95%;
-        --muted-foreground: 0 0% 42%;
-        --accent: 60 7% 95%;
-        --accent-foreground: 0 0% 6.7%;
-        --destructive: 358 82% 44%;
-        --destructive-foreground: 0 0% 100%;
-        --border: 0 0% 92.5%;
-        --input: 0 0% 85%;
-        --ring: 0 0% 6.7%;
+        color-scheme: light;
+        --hero: 227 27 35;
+        --page: 255 228 225;       --card-bg: 255 246 242;    --surface: 255 238 234;    --wash: 250 210 206;
+        --bar: 255 246 242;        --band: 28 22 24;          --on-band: 255 243 239;
+        --ink: 28 22 24;           --ink-2: 77 66 69;         --ink-3: 98 84 88;
+        --line: 245 208 204;       --line-strong: 222 170 166;
+        --red-text: 176 17 25;
+        --ok-bg: 214 234 217;      --ok-fg: 24 84 46;
+        --warn-bg: 255 229 178;    --warn-fg: 98 62 0;
+        --bad-bg: 255 207 201;     --bad-fg: 150 14 22;
+
+        --background: 6 100% 94%;  --foreground: 340 12% 10%;
+        --popover: 18 100% 97%;    --popover-foreground: 349 62% 10%;
+        --primary: 358 79% 50%;    --primary-foreground: 0 0% 100%;
+        --secondary: 349 62% 10%;  --secondary-foreground: 15 100% 97%;
+        --muted: 9 66% 89%;        --muted-foreground: 351 27% 36%;
+        --accent: 9 66% 89%;       --accent-foreground: 349 62% 10%;
+        --destructive: 358 82% 40%; --destructive-foreground: 0 0% 100%;
+        --border: 9 54% 86%;       --input: 7 42% 75%;        --ring: 349 62% 10%;
         --radius: 0.625rem;
-        --chart-1: 358 79% 50%;
-        --chart-2: 0 0% 30%;
-        --chart-3: 0 0% 50%;
-        --chart-4: 0 0% 70%;
-        --chart-5: 0 0% 90%;
+        --chart-1: 358 79% 50%;    --chart-2: 349 45% 30%;    --chart-3: 351 30% 50%;    --chart-4: 7 42% 70%;    --chart-5: 9 54% 82%;
+    }
+    .dark {
+        color-scheme: dark;
+        --hero: 184 18 26;
+        --page: 28 10 13;          --card-bg: 50 20 26;       --surface: 40 15 20;       --wash: 74 30 38;
+        --bar: 20 7 10;            --band: 14 5 7;            --on-band: 255 243 239;
+        --ink: 255 243 239;        --ink-2: 238 211 207;      --ink-3: 214 173 171;
+        --line: 92 35 44;          --line-strong: 130 64 73;
+        --red-text: 255 148 142;
+        --ok-bg: 24 62 41;         --ok-fg: 152 226 180;
+        --warn-bg: 80 54 14;       --warn-fg: 255 214 140;
+        --bad-bg: 110 22 32;       --bad-fg: 255 190 185;
+
+        --background: 350 47% 7%; --foreground: 15 100% 97%;
+        --popover: 350 56% 16%;    --popover-foreground: 15 100% 97%;
+        --secondary: 15 100% 97%;  --secondary-foreground: 349 62% 10%;
+        --muted: 350 50% 22%;      --muted-foreground: 3 34% 75%;
+        --accent: 350 50% 22%;     --accent-foreground: 15 100% 97%;
+        --destructive: 358 82% 55%;
+        --border: 351 45% 25%;     --input: 352 34% 38%;      --ring: 15 100% 97%;
+        --chart-2: 7 60% 85%;      --chart-3: 3 34% 70%;      --chart-4: 351 34% 50%;    --chart-5: 351 45% 32%;
     }
 }
 
@@ -59,13 +89,12 @@ code {
 
 /* Typography helpers */
 .font-heading {
-    font-family: 'Inter Tight', Inter, sans-serif;
+    font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Mono numerals (prices, timers). Use `tabular` alone to keep the current font. */
+/* Aligned numerals (prices, timers). */
 .font-mono-nums {
     font-variant-numeric: tabular-nums;
-    font-family: 'JetBrains Mono', ui-monospace, monospace;
 }
 
 .tabular {
@@ -83,12 +112,12 @@ code {
 }
 
 ::-webkit-scrollbar-thumb {
-    background: #d9d9d9;
+    background: rgb(var(--line-strong));
     border-radius: 8px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-    background: #bdbdbd;
+    background: rgb(var(--ink-3));
 }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -172,27 +201,68 @@ code {
 
 /* ---- Motion: subtle, once, and off when reduced motion is preferred ---- */
 @media (prefers-reduced-motion: no-preference) {
-  .reveal { opacity: 0; transform: translateY(14px); transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1); }
-  .reveal.is-in { opacity: 1; transform: none; }
   .hero-rise > * { opacity: 0; animation: hero-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
   .hero-rise > *:nth-child(2) { animation-delay: 80ms; }
   .hero-rise > *:nth-child(3) { animation-delay: 160ms; }
   .hero-rise > *:nth-child(4) { animation-delay: 240ms; }
   .hero-rise > *:nth-child(5) { animation-delay: 320ms; }
   .hero-row { opacity: 0; animation: hero-rise 0.5s ease forwards; }
+  /* A live price that just changed rolls up once in red, then settles. */
+  .price-roll { animation: price-roll 1.4s cubic-bezier(0.2, 0.7, 0.2, 1); }
   .feed-in { animation: feed-in 0.5s cubic-bezier(0.2, 0.7, 0.2, 1); }
   .tick-in { animation: tick-in 0.35s cubic-bezier(0.2, 0.7, 0.2, 1); }
 }
-/* Home "wall of lots": drifts left forever (the list is doubled, so -50% loops seamlessly); hover pauses it. */
-.wall-band { overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
-.wall-track { animation: wall-drift var(--wall-duration, 60s) linear infinite; }
-.wall-band:hover .wall-track, .wall-band:focus-within .wall-track { animation-play-state: paused; }
-@keyframes wall-drift { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-@media (prefers-reduced-motion: reduce) {
-  .wall-band { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
-  .wall-track { animation: none; }
+/* Page width for the header, footer, home and Browse: fills the window, with a side margin that grows with it. */
+.wrap { max-width: 2200px; margin-inline: auto; padding-inline: 20px; }
+@media (min-width: 640px) { .wrap { padding-inline: 32px; } }
+@media (min-width: 1024px) { .wrap { padding-inline: max(32px, 3vw); } }
+
+/* Price tags in the red first screen: they swing in once, and again when a real bid changes the price. */
+.hang-tag { transform: rotate(var(--tilt, 0deg)); transform-origin: 12px 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .hero-item { opacity: 0; animation: hero-item 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+  .hang-tag { animation: tag-swing 1.6s cubic-bezier(0.3, 0.6, 0.3, 1) both; }
+  .strip-run { animation: strip-run var(--run, 40s) linear infinite; }
+  .strip-hold .strip-run, .strip-run:hover, .strip-run:focus-within { animation-play-state: paused; }
+  .bid-step { transform-origin: bottom; animation: bid-step 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .bid-limit { transition: bottom 0.25s ease; }
 }
+@keyframes hero-item { from { opacity: 0; transform: translateY(60px) scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes tag-swing { 0% { transform: rotate(calc(var(--tilt, 0deg) - 16deg)); } 30% { transform: rotate(calc(var(--tilt, 0deg) + 9deg)); } 60% { transform: rotate(calc(var(--tilt, 0deg) - 4deg)); } 100% { transform: rotate(var(--tilt, 0deg)); } }
+@keyframes strip-run { to { transform: translateX(-50%); } }
+@keyframes bid-step { from { transform: scaleY(0); } to { transform: none; } }
+
+/* The "highest bid" slider. */
+.bid-range { -webkit-appearance: none; appearance: none; width: 100%; height: 48px; background: transparent; cursor: grab; }
+.bid-range:active { cursor: grabbing; }
+.bid-range::-webkit-slider-runnable-track { height: 14px; border-radius: 99px; background: linear-gradient(to right, #E31B23 var(--fill), rgb(255 228 225 / 0.25) var(--fill)); }
+.bid-range::-moz-range-track { height: 14px; border-radius: 99px; background: linear-gradient(to right, #E31B23 var(--fill), rgb(255 228 225 / 0.25) var(--fill)); }
+.bid-range::-webkit-slider-thumb { -webkit-appearance: none; width: 44px; height: 44px; margin-top: -15px; border-radius: 50%; background: #FFF6F2; border: 12px solid #E31B23; }
+.bid-range::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: #FFF6F2; border: 12px solid #E31B23; }
+.bid-range:focus-visible { outline: 3px solid #FFF6F2; outline-offset: 4px; border-radius: 99px; }
+
+/* Home stage. The bar in the "on stage" card is the clock: when it fills, the next lot comes on. */
+.stage-photo { opacity: 0; transition: opacity 0.8s ease; }
+.stage-photo[data-on="true"] { opacity: 1; }
+.stage-bar { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .headline-word { display: inline-block; transform: translateY(110%); animation: headline-word 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
+  .stage-photo img { transition: transform 0.8s ease 0.8s; }
+  .stage-photo[data-on="true"] img { transform: scale(1.06); transition: transform 10s linear; }
+  @media (min-width: 1024px) {
+    .stage-bar { display: block; transform: scaleX(0); transform-origin: left; animation: stage-bar 9s linear forwards; }
+    .stage-hold .stage-bar { animation-play-state: paused; }
+  }
+}
+@keyframes headline-word { to { transform: none; } }
+@keyframes stage-bar { to { transform: scaleX(1); } }
+@keyframes price-roll { 0% { transform: translateY(100%); color: rgb(var(--red-text)); } 25% { transform: none; color: rgb(var(--red-text)); } 100% { color: inherit; } }
 @keyframes feed-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @keyframes tick-in { from { opacity: 0; transform: translateY(-45%); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .live-badge { animation: none; } }
 @keyframes hero-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* Logo: the black lettering would disappear on maroon, so each theme has its own file. */
+.logo-night { display: none; }
+.dark .logo-night { display: block; }
+.dark .logo-light { display: none; }

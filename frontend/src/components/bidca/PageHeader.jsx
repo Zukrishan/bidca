@@ -10,7 +10,7 @@ export default function PageHeader({ title, subtitle, actions, className = "" })
     <div className={`flex flex-wrap items-end justify-between gap-4 ${className}`}>
       <div className="min-w-0">
         {subtitle && <p className="m-0 text-[15px] text-ink-3">{subtitle}</p>}
-        <h1 className="mt-1.5 font-display text-3xl font-extrabold tracking-[-0.03em] text-ink sm:text-[40px] sm:leading-[1.1]">{title}</h1>
+        <h1 className="mt-1.5 type-page text-ink">{title}</h1>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
     </div>

@@ -19,14 +19,14 @@ const GROUPS = [
 
 export default function AppShell({ title, subtitle, actions, badges = {}, children, hideFooter = false }) {
   const side = ({ isActive }) =>
-    `flex items-center justify-between rounded-[10px] px-3 py-2.5 text-[15px] text-ink hover:text-ink ${isActive ? "bg-wash font-semibold" : "font-normal hover:bg-surface"}`;
+    `flex items-center justify-between rounded-lg px-3 py-2.5 text-[15px] text-ink hover:text-ink ${isActive ? "bg-wash font-semibold" : "font-normal hover:bg-surface"}`;
   const tab = ({ isActive }) =>
-    `flex-none whitespace-nowrap rounded-full px-4 py-2 text-sm hover:text-ink ${isActive ? "bg-ink font-semibold text-white hover:text-white" : "bg-wash font-medium text-ink-2"}`;
+    `flex-none whitespace-nowrap rounded-md px-4 py-2 text-sm hover:text-ink ${isActive ? "bg-ink font-semibold text-on-ink hover:text-on-ink" : "bg-wash font-medium text-ink-2"}`;
   const badge = (to) =>
     badges[to] ? <span className="ml-2 font-mono text-xs text-red-text">{badges[to]}</span> : null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-white font-sans text-ink">
+    <div className="flex min-h-screen flex-col bg-page font-sans text-ink">
       <Navbar />
 
       <nav aria-label="Account sections" className="no-scrollbar flex gap-2 overflow-x-auto border-b border-line px-5 py-3 lg:hidden" data-testid="app-tabs">
@@ -40,7 +40,7 @@ export default function AppShell({ title, subtitle, actions, badges = {}, childr
           <nav aria-label="Account sections" className="flex flex-col gap-1">
             {GROUPS.map(([group, links], i) => (
               <div key={group} className="flex flex-col gap-1">
-                <div className={`px-3 pb-2 text-[11px] uppercase tracking-[0.14em] text-ink-3 ${i === 0 ? "pt-2" : "pt-5"}`}>{group}</div>
+                <div className={`px-3 pb-2 text-[13px] text-ink-3 ${i === 0 ? "pt-2" : "pt-5"}`}>{group}</div>
                 {links.map(([to, label]) => (
                   <NavLink key={to} to={to} className={side}>
                     <span>{label}</span>{badge(to)}

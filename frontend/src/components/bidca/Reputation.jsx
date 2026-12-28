@@ -20,7 +20,7 @@ export const ExchangeLabels = {
   meet_public: "Meet in a public place",
 };
 
-const pill = "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] font-semibold leading-none";
+const pill = "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[13px] font-semibold leading-none";
 
 export function RatingMark({ rating, className = "" }) {
   const r = RATINGS[rating];
@@ -57,7 +57,7 @@ export function TierBadge({ tier, className = "" }) {
   const t = TIERS[tier];
   if (!t) return null;
   return (
-    <span className={`${pill} bg-ink text-white ${className}`} data-testid={`tier-${tier}`} title={t.hint}>
+    <span className={`${pill} bg-ink text-on-ink ${className}`} data-testid={`tier-${tier}`} title={t.hint}>
       <t.Icon size={14} aria-hidden="true" />{t.label}
     </span>
   );

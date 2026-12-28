@@ -27,11 +27,11 @@ const inTab = (l, tab) => {
 };
 
 const btnOutline =
-  "inline-flex h-9 items-center justify-center rounded-[10px] border border-line-strong bg-white px-3.5 text-sm font-semibold text-ink hover:border-ink disabled:opacity-50";
+  "inline-flex h-9 items-center justify-center rounded-lg border border-line-strong bg-card px-3.5 text-sm font-semibold text-ink hover:border-ink disabled:opacity-50";
 
 function Thumb({ src, size = 52 }) {
   return (
-    <div className="flex-none overflow-hidden rounded-[10px] bg-wash" style={{ width: size, height: size }}>
+    <div className="flex-none overflow-hidden rounded-lg bg-wash" style={{ width: size, height: size }}>
       {src ? (
         <img src={src} alt="" className="h-full w-full object-cover" />
       ) : (
@@ -48,11 +48,11 @@ function ConfirmDialog({ title, body, confirmLabel, danger, busy, onConfirm, onC
     return () => window.removeEventListener("keydown", h);
   }, [onCancel]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4" onClick={onCancel}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onCancel}>
       <div role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+        className="w-full max-w-md rounded-2xl bg-card p-6 shadow-xl">
         <div className="flex items-start justify-between gap-4">
-          <h2 className="m-0 font-display text-xl font-bold tracking-[-0.02em]">{title}</h2>
+          <h2 className="m-0 type-block">{title}</h2>
           <button type="button" onClick={onCancel} aria-label="Close" className="text-ink-3 hover:text-ink"><X size={20} /></button>
         </div>
         {body && <p className="mt-2 text-[15px] leading-relaxed text-ink-2">{body}</p>}
@@ -60,7 +60,7 @@ function ConfirmDialog({ title, body, confirmLabel, danger, busy, onConfirm, onC
         <div className="mt-6 flex justify-end gap-3">
           <button type="button" onClick={onCancel} className={btnOutline}>Cancel</button>
           <button type="button" onClick={onConfirm} disabled={busy}
-            className={`inline-flex h-9 items-center rounded-[10px] px-4 text-sm font-semibold text-white disabled:opacity-50 ${danger ? "bg-bad-fg" : "bg-ink"}`}>
+            className={`inline-flex h-9 items-center rounded-lg px-4 text-sm font-semibold disabled:opacity-50 ${danger ? "bg-red-deep text-white" : "bg-ink text-on-ink"}`}>
             {busy ? "Working..." : confirmLabel}
           </button>
         </div>
@@ -192,7 +192,7 @@ export default function SellerDashboard() {
       subtitle="Seller dashboard"
       actions={
         <Link to="/create-listing" data-testid="new-listing-btn"
-          className="inline-flex items-center gap-2 rounded-full bg-red px-[22px] py-3 font-semibold text-white hover:bg-red-text">
+          className="inline-flex items-center gap-2 rounded-md bg-ink px-[22px] py-3 font-semibold text-on-ink hover:bg-ink-2">
           <Plus size={18} aria-hidden="true" /> Sell an item
         </Link>
       }
@@ -213,7 +213,7 @@ export default function SellerDashboard() {
               {quota.remaining === 0 ? `. You can list again on ${quota.resets_on}.` : ""}
             </p>
           )}
-          <div className="grid grid-cols-2 overflow-hidden rounded-[18px] border border-line lg:grid-cols-4">
+          <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-line lg:grid-cols-4">
             {stat("Live listings", stats?.active_listings ?? 0, `${liveBids} bids across them`)}
             {stat("Current value", formatCAD(liveValue), "Sum of leading bids")}
             {stat("Offers to answer", offers.length, offers.length ? "Offers expire after 48 hours" : "Nothing waiting", offers.length > 0)}
@@ -221,9 +221,9 @@ export default function SellerDashboard() {
           </div>
 
           {offers.length > 0 && (
-            <section className="mt-9 rounded-[18px] border border-ink p-5 sm:p-6" aria-label="Offers waiting on you">
+            <section className="mt-9 rounded-lg border border-ink p-5 sm:p-6" aria-label="Offers waiting on you">
               <div className="flex items-baseline justify-between gap-4">
-                <h2 className="m-0 font-display text-[22px] font-bold">
+                <h2 className="m-0 type-block">
                   Offers waiting on you <span className="ml-1.5 font-mono text-[15px] text-red-text">{offers.length}</span>
                 </h2>
               </div>
@@ -252,7 +252,7 @@ export default function SellerDashboard() {
                         <>
                           <button type="button" disabled={busy} onClick={() => respond(o, "decline")} className={`${btnOutline} h-[42px]`}>Decline</button>
                           <button type="button" disabled={busy} onClick={() => { setCounter(""); setDialog({ type: "counter", offer: o }); }} className={`${btnOutline} h-[42px]`}>Counter</button>
-                          <button type="button" disabled={busy} onClick={() => respond(o, "accept")} className="inline-flex h-[42px] items-center rounded-[10px] bg-ink px-4 text-sm font-semibold text-white disabled:opacity-50">Accept</button>
+                          <button type="button" disabled={busy} onClick={() => respond(o, "accept")} className="inline-flex h-[42px] items-center rounded-lg bg-ink px-4 text-sm font-semibold text-on-ink disabled:opacity-50">Accept</button>
                         </>
                       )}
                     </div>
@@ -275,12 +275,12 @@ export default function SellerDashboard() {
           {shown.length === 0 ? (
             <EmptyState className="mt-6" title={tab === "all" ? "No listings yet" : tab === "draft" ? "No drafts" : "Nothing here"}
               description={tab === "all" ? "List your first item and reach buyers across BC." : tab === "draft" ? "Use Save draft on the sell form to keep your work for later." : "No listings match this filter."}
-              action={tab === "all" && <Link to="/create-listing" className="rounded-full bg-red px-5 py-2.5 font-semibold text-white hover:bg-red-text">Sell an item</Link>} />
+              action={tab === "all" && <Link to="/create-listing" className="rounded-md bg-ink px-5 py-2.5 font-semibold text-on-ink hover:bg-ink-2">Sell an item</Link>} />
           ) : (
             <>
               <table className="mt-1 hidden w-full border-collapse text-[15px] md:table">
                 <thead>
-                  <tr className="text-left text-xs uppercase tracking-[0.08em] text-ink-3">
+                  <tr className="text-left text-[13px] text-ink-3">
                     <th scope="col" className="py-3.5 font-medium">Listing</th>
                     <th scope="col" className="py-3.5 font-medium">Status</th>
                     <th scope="col" className="py-3.5 text-right font-medium">Price</th>
@@ -338,7 +338,7 @@ export default function SellerDashboard() {
           )}
 
           <section className="mt-12" aria-label="Recent sales">
-            <h2 className="m-0 mb-4 font-display text-[22px] font-bold tracking-[-0.02em]">Recent sales</h2>
+            <h2 className="m-0 mb-4 type-block">Recent sales</h2>
             {sales.length === 0 ? (
               <p className="text-[15px] text-ink-3">No sales yet. Sold items will show up here.</p>
             ) : (
@@ -387,7 +387,7 @@ export default function SellerDashboard() {
           <label className="mt-4 block text-sm font-semibold" htmlFor="counter-amount">Counter amount (CAD)</label>
           <input id="counter-amount" type="number" min="1" step="0.01" autoFocus value={counter}
             onChange={(e) => setCounter(e.target.value)}
-            className="mt-1.5 h-12 w-full rounded-[10px] border border-line-strong px-3.5 font-mono outline-none focus:border-ink focus:ring-1 focus:ring-ink" />
+            className="mt-1.5 h-12 w-full rounded-lg border border-line-strong px-3.5 font-mono outline-none focus:border-ink focus:ring-1 focus:ring-ink" />
         </ConfirmDialog>
       )}
     </AppShell>

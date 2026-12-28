@@ -27,8 +27,8 @@ export function exchangeLabel(value) {
 export function ExchangeBlock({ methods = [], isSeller = false }) {
   const list = (methods || []).filter((m) => BY_VALUE[m]);
   return (
-    <section className="rounded-[20px] border border-[#e6e6e6] px-5 py-5 sm:px-6" aria-labelledby="exchange-heading" data-testid="exchange-block">
-      <h2 id="exchange-heading" className="m-0 font-display text-lg font-bold tracking-[-0.01em]">How to exchange</h2>
+    <section className="rounded-2xl bg-card p-5 sm:p-7" aria-labelledby="exchange-heading" data-testid="exchange-block">
+      <h2 id="exchange-heading" className="m-0 type-small">How to exchange</h2>
       {list.length > 0 ? (
         <ul className="m-0 mt-3 flex list-none flex-col gap-3 p-0">
           {list.map((m) => {

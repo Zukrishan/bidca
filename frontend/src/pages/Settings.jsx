@@ -20,7 +20,7 @@ const PREFS = [
 ];
 const DEFAULT_PREFS = { outbid: true, ending_soon: true, won: true, offers: true, newsletter: false };
 
-const BTN = "inline-flex h-[46px] items-center justify-center rounded-full bg-ink px-6 text-[15px] font-semibold text-white hover:bg-ink-2 disabled:opacity-50";
+const BTN = "inline-flex h-[46px] items-center justify-center rounded-md bg-ink px-6 text-[15px] font-semibold text-on-ink hover:bg-ink-2 disabled:opacity-50";
 
 function Row({ id, title, hint, danger, last, children }) {
   return (
@@ -307,27 +307,27 @@ export default function Settings() {
             You can't delete your account while you have live listings or are the top bidder on an active auction. This can't be undone.
           </p>
           <button type="button" onClick={() => { setShowDelete(true); setDelErr(""); setDelPw(""); }}
-            className="h-11 rounded-full border border-bad-fg/30 bg-white px-5 text-[15px] font-semibold text-bad-fg hover:bg-bad-bg">
+            className="h-11 rounded-md border border-bad-fg/30 bg-card px-5 text-[15px] font-semibold text-bad-fg hover:bg-bad-bg">
             Delete my account
           </button>
         </Row>
       </div>
 
       {showDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => !deleting && setShowDelete(false)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !deleting && setShowDelete(false)}>
           <form role="dialog" aria-modal="true" aria-labelledby="del-title" onSubmit={deleteAccount} onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.key === "Escape" && !deleting && setShowDelete(false)}
-            className="w-full max-w-[420px] rounded-2xl bg-white p-6">
-            <h2 id="del-title" className="font-display text-xl font-bold tracking-[-0.02em]">Delete your account?</h2>
+            className="w-full max-w-[420px] rounded-2xl bg-card p-6">
+            <h2 id="del-title" className="type-block">Delete your account?</h2>
             <p className="mb-4 mt-2 text-sm leading-relaxed text-ink-2">Enter your password to confirm. Your profile and account will be permanently removed.</p>
             <Field label="Password" type="password" autoComplete="current-password" required autoFocus inputClassName="h-12"
               value={delPw} onChange={(e) => setDelPw(e.target.value)} />
             {delErr && <p role="alert" className="mt-3 rounded-xl bg-bad-bg px-3.5 py-3 text-[13px] text-bad-fg">{delErr}</p>}
             <div className="mt-5 flex justify-end gap-3">
               <button type="button" onClick={() => setShowDelete(false)} disabled={deleting}
-                className="h-11 rounded-full border border-line-strong px-5 text-[15px] font-semibold">Cancel</button>
+                className="h-11 rounded-md border border-line-strong px-5 text-[15px] font-semibold">Cancel</button>
               <button type="submit" disabled={deleting || !delPw}
-                className="h-11 rounded-full bg-red px-5 text-[15px] font-semibold text-white hover:bg-red-text disabled:opacity-50">
+                className="h-11 rounded-md bg-red px-5 text-[15px] font-semibold text-white hover:bg-red-deep disabled:opacity-50">
                 {deleting ? "Deleting..." : "Delete account"}
               </button>
             </div>

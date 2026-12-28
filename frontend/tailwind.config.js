@@ -1,4 +1,7 @@
 /** @type {import('tailwindcss').Config} */
+// Theme colours are CSS variables (src/index.css): one set for night, one for light.
+const v = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+
 module.exports = {
     darkMode: ["class"],
     content: [
@@ -8,25 +11,20 @@ module.exports = {
   theme: {
         extend: {
                 fontFamily: {
-                        display: ['"Inter Tight"', 'Inter', 'sans-serif'],
-                        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-                        mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+                        display: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+                        sans: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+                        // Amounts and timers: same face with aligned figures (switched on in index.css).
+                        mono: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
                         // legacy aliases used by older pages
-                        heading: ['"Inter Tight"', 'Inter', 'sans-serif'],
-                        body: ['Inter', 'sans-serif'],
+                        heading: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+                        body: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
                 },
                 borderRadius: {
-                        lg: 'var(--radius)',
-                        md: 'calc(var(--radius) - 2px)',
-                        sm: 'calc(var(--radius) - 4px)'
+                        sm: '6px', DEFAULT: '8px', md: '14px', lg: '14px', xl: '18px', '2xl': '24px', '3xl': '32px',
                 },
                 colors: {
                         background: 'hsl(var(--background))',
                         foreground: 'hsl(var(--foreground))',
-                        card: {
-                                DEFAULT: 'hsl(var(--card))',
-                                foreground: 'hsl(var(--card-foreground))'
-                        },
                         popover: {
                                 DEFAULT: 'hsl(var(--popover))',
                                 foreground: 'hsl(var(--popover-foreground))'
@@ -54,25 +52,26 @@ module.exports = {
                         border: 'hsl(var(--border))',
                         input: 'hsl(var(--input))',
                         ring: 'hsl(var(--ring))',
-                        ink: {
-                                DEFAULT: '#111111',
-                                2: '#4a4a4a',
-                                3: '#6b6b6b',
-                        },
-                        line: {
-                                DEFAULT: '#ececec',
-                                strong: '#d9d9d9',
-                        },
+                        hero: v('hero'),            // the red first screen, deeper at night
+                        page: v('page'),            // page background
+                        card: { DEFAULT: v('card-bg'), foreground: v('ink') },
+                        bar: v('bar'),              // header and footer
+                        band: v('band'),            // the contrast band on the home page
+                        'on-band': v('on-band'),
+                        ink: { DEFAULT: v('ink'), 2: v('ink-2'), 3: v('ink-3') },
+                        'on-ink': v('page'),        // text on an ink-coloured button
+                        line: { DEFAULT: v('line'), strong: v('line-strong') },
                         red: {
                                 ...require('tailwindcss/colors').red,
                                 DEFAULT: '#E31B23',
-                                text: '#c4141b',
+                                deep: '#b8121a',        // hover and danger buttons, always under white text
+                                text: v('red-text'),    // red words on the page
                         },
-                        wash: '#f2f2f0',
-                        surface: '#fafaf8',
-                        ok: { bg: '#eaf5ee', fg: '#1f6b3a' },
-                        warn: { bg: '#fff7e6', fg: '#6a4500' },
-                        bad: { bg: '#fdecec', fg: '#c4141b' },
+                        wash: v('wash'),
+                        surface: v('surface'),
+                        ok: { bg: v('ok-bg'), fg: v('ok-fg') },
+                        warn: { bg: v('warn-bg'), fg: v('warn-fg') },
+                        bad: { bg: v('bad-bg'), fg: v('bad-fg') },
                         brand: {
                                 red: '#E31B23',
                                 black: '#1A1A1A',

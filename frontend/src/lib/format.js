@@ -5,6 +5,7 @@
  * - formatDate(iso, opts?) -> "Dec 14, 2026"; formatDate(iso, { time: true }) adds "6:11 PM"
  * - formatRelative(iso) -> "just now" | "5m ago" | "2h ago" | "3d ago" | "Dec 14"
  * - maskName("Olivia Johnson") -> "O***n"
+ * - formatPrice(345) -> "$345"; cents only when there are some
  * - formatCAD(amount) re-exported from App.js
  */
 export { formatCAD } from "../App";
@@ -52,4 +53,28 @@ export function maskName(name) {
   if (!n) return "Bidder";
   if (n.length <= 2) return `${n[0]}***`;
   return `${n[0]}***${n[n.length - 1]}`;
+}
+
+/** "$345" for whole dollars, "$345.50" otherwise. For cards and headline prices; receipts keep formatCAD. */
+export function formatPrice(amount) {
+  const n = Number(amount) || 0;
+  return new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD", minimumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n);
+}
+
+const CONDITION_LABELS = { new: "New", like_new: "Like new", good: "Good condition", fair: "Fair condition", poor: "For parts or repair" };
+
+/** What a listing's price is and what to call it, so every card, row and page says the same thing. */
+export function lotFacts(l) {
+  const fixed = l.listing_type === "fixed_price";
+  const bids = l.bid_count || 0;
+  return {
+    id: l._id ?? l.id,
+    fixed,
+    bids,
+    price: (fixed ? l.buy_it_now_price || l.starting_bid : l.current_bid || l.starting_bid) || 0,
+    priceLabel: fixed ? "Buy it now" : bids > 0 ? "Current bid" : "Starting bid",
+    bidCount: `${bids} ${bids === 1 ? "bid" : "bids"}`,
+    condition: CONDITION_LABELS[l.condition] || "",
+    ended: !!l.status && l.status !== "active",
+  };
 }
