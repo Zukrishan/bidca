@@ -17,6 +17,7 @@ export const ADMIN_SECTIONS = [
   ["verifications", "Verifications"],
   ["reports", "Reports"],
   ["users", "Users"],
+  ["landing", "Landing page"],
 ];
 
 export default function AdminShell({ section = "overview", onSection, counts = {}, title, actions, children }) {

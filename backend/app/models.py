@@ -1,4 +1,4 @@
-"""SQLAlchemy models for all 13 tables. Columns derived from the Mongo documents/router usage."""
+"""SQLAlchemy models for all tables. Columns derived from the Mongo documents/router usage."""
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Optional
@@ -329,3 +329,13 @@ class EmailVerificationToken(Base):
     created_at: Mapped[datetime] = created()
 
     __table_args__ = (Index("ix_email_verification_tokens_user_id", "user_id"),)
+
+
+class SiteSetting(Base):
+    """Choices admins make for the whole site, one row per setting."""
+    __tablename__ = "site_settings"
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    value: Mapped[str] = mapped_column(Text, nullable=False)
+    updated_by: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    updated_at: Mapped[datetime] = created()
